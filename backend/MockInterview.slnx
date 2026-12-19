@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="MockInterview.Api.Tests/MockInterview.Api.Tests.csproj" />
+  <Project Path="MockInterview.Api/MockInterview.Api.csproj" />
+</Solution>
