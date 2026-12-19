@@ -1,6 +1,6 @@
 # AI Mock Interview
 
-AI Mock Interview is a web app for practising job interviews with an AI interviewer. It is built with an ASP.NET Core Web API (.NET 10), a React + TypeScript frontend, and PostgreSQL. So far it has Google sign-in with a cookie session, resume upload with text extraction, and a health check that verifies the database connection. The AI and interview features are not implemented yet.
+AI Mock Interview is a web app for practising job interviews with an AI interviewer. It is built with an ASP.NET Core Web API (.NET 10), a React + TypeScript frontend, and PostgreSQL. So far it has Google sign-in with a cookie session, resume upload with text extraction, and timed mock interviews: the AI analyzes the resume for a job title, asks 10 matching questions, and evaluates the answers.
 
 ## Google Cloud setup
 
@@ -22,6 +22,22 @@ Sign-in needs a Google OAuth client ID (free, one-time):
 6. Click **Create** and copy the **Client ID** (it ends in `.apps.googleusercontent.com`). The client secret is not needed. Changes to origins can take from a few minutes to a few hours to apply.
 
 Every codespace has its own URL, so a new codespace needs its own origin added.
+
+## Gemini API key
+
+The resume analysis and the questions come from Google's Gemini API:
+
+1. Open [Google AI Studio](https://aistudio.google.com/apikey), sign in and click **Create API key**.
+2. Store the key with user secrets. This prompts for it, so it doesn't end up in your shell history:
+
+   ```bash
+   read -rsp "Gemini API key: " KEY && echo && printf '{"Llm:ApiKey":"%s"}' "$KEY" \
+     | dotnet user-secrets set --project backend/MockInterview.Api > /dev/null; unset KEY
+   ```
+
+Never commit the key or put it in the frontend. Without a key the rest of the app works, and creating an interview returns a clear error. The model is set by `Llm:Model` in `appsettings.json`.
+
+**Privacy:** resume text is sent to Google. Requests use `store: false`, so they aren't kept as stored interactions, but Google states that content sent on the free tier is [used to improve its products](https://ai.google.dev/gemini-api/docs/pricing). Use the paid tier, or a resume without real personal data, if that matters to you.
 
 ## Running locally
 
@@ -83,7 +99,7 @@ dotnet user-secrets set "ConnectionStrings:Default" "Host=localhost;Port=5432;Da
 
 ### Tests
 
-The tests use the real database, so Postgres must be running with migrations applied, and the connection string set (through `.env` or user secrets). They don't need a Google client ID:
+The tests use the real database, so Postgres must be running with migrations applied, and the connection string set (through `.env` or user secrets). They don't need a Google client ID or a Gemini API key, and never call the real AI service:
 
 ```bash
 set -a; source .env; set +a
@@ -129,6 +145,38 @@ Signed-in users can upload resumes as PDF or DOCX, up to 5 MB. The API checks th
 
 All of them return 401 without a session. Another user's resume returns 404, the same as one that doesn't exist.
 
+## Interviews
+
+| Endpoint | Result |
+| --- | --- |
+| `POST /api/interviews` | Creates an interview from `{ "resumeId": "...", "jobTitle": "..." }`; 201 |
+| `GET /api/interviews` | The user's interviews, newest first, with status and score |
+| `GET /api/interviews/{id}` | The status and the resume analysis, but no questions |
+| `GET /api/interviews/{id}/current` | The current question and the seconds left; the first call starts its clock |
+| `POST /api/interviews/{id}/answers` | Answers the current question with `{ "order": 1, "text": "..." }`; 409 for any other question |
+| `GET /api/interviews/{id}/results` | Scores, feedback and key answers; 409 until the interview is completed |
+| `POST /api/interviews/{id}/retry-evaluation` | Starts a failed evaluation again; 204 |
+
+Creating an interview makes two AI calls: one analyzes the resume for the job title, the other writes the questions from that analysis. The output is validated, and an invalid answer is retried once before the API returns 502. If the AI service can't be used, it returns 503.
+
+Each user can create 5 interviews per 24 hours (429 after that). Attempts where the AI service was unavailable don't count; attempts where it returned unusable output twice do.
+
+### Answering
+
+The server decides which question is current. Questions are handed out one at a time, can't be skipped, and are answered once. The time limit is `Interview:SecondsPerQuestion` in `appsettings.json` (default 120). It counts from when the question was first shown, also while the page is closed. Answers that arrive more than 10 seconds late are saved and evaluated, but marked as timed out. Blank answers are only accepted once the time is up, and score 0.
+
+Status: `ready` → `inProgress` → `evaluating` → `completed`, or `evaluationFailed` if the AI service kept failing.
+
+### Evaluation
+
+Submitting an answer queues it for evaluation in the background. After the last one, another AI call writes the summary; its overall score is kept within 1 point of the average. If the AI service is unavailable, the evaluation is tried again after the waiting times in `Interview:EvaluationRetrySeconds`. Evaluations interrupted by a restart continue when the API starts. This assumes a single API instance.
+
+### Prompts
+
+The prompts are in `backend/MockInterview.Api/Prompts`, three files each: `.system.txt` (instructions), `.input.txt` (the data) and `.schema.json` (the output format). They are read on every request, so edits apply without a restart. `{{name}}` placeholders are filled in by the API.
+
+Resume text, job title, analysis and answers are untrusted. Keep them inside their `<...-{{boundary}}>` tags: the boundary is random for every request, so the text can't close its own tag, and the instructions tell the model to treat the contents as data only.
+
 ## Folder structure
 
 ```
@@ -139,6 +187,9 @@ All of them return 401 without a session. Another user's resume returns 404, the
 │   ├── MockInterview.Api/          # Web API
 │   │   ├── Program.cs              # Configuration, session cookie, CORS and health endpoint
 │   │   ├── Auth/                   # Google token verification and auth endpoints
+│   │   ├── Interviews/             # Interview endpoints, AI output validation and background evaluation
+│   │   ├── Llm/                    # ILlmClient, the Gemini client and prompt loading
+│   │   ├── Prompts/                # Prompts and output schemas
 │   │   ├── Resumes/                # Resume endpoints, text extraction and file name cleanup
 │   │   └── Data/                   # DbContext, entities and migrations
 │   └── MockInterview.Api.Tests/    # xUnit tests

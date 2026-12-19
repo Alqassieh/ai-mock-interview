@@ -1,54 +1,16 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text;
-using Microsoft.AspNetCore.Mvc.Testing;
-using Microsoft.AspNetCore.TestHost;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
-using MockInterview.Api.Auth;
-using MockInterview.Api.Data;
 using MockInterview.Api.Resumes;
 
 namespace MockInterview.Api.Tests;
 
-public class ResumeEndpointTests : IClassFixture<ApiFactory>, IAsyncLifetime
+public class ResumeEndpointTests(ApiFactory factory) : SignedInTests(factory)
 {
-    private static readonly string[] ResumeLines =
-    [
-        "Jane Doe - Software Engineer",
-        "Five years of experience building web applications in C# and TypeScript.",
-        "Led the migration of a billing system to PostgreSQL.",
-    ];
-
-    private readonly string _subjectPrefix = $"test-{Guid.NewGuid()}";
-    private readonly WebApplicationFactory<Program> _app;
-    private readonly WebApplicationFactoryClientOptions _clientOptions;
-
-    public ResumeEndpointTests(ApiFactory factory)
-    {
-        _clientOptions = factory.ClientOptions;
-        _app = factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
-            services.AddSingleton<IGoogleTokenVerifier, FakeGoogleTokenVerifier>()));
-    }
-
-    public Task InitializeAsync() => Task.CompletedTask;
-
-    public async Task DisposeAsync()
-    {
-        using (var scope = _app.Services.CreateScope())
-        {
-            // Their resumes are deleted along with them.
-            await scope.ServiceProvider.GetRequiredService<AppDbContext>().Users
-                .Where(user => user.GoogleSubjectId.StartsWith(_subjectPrefix)).ExecuteDeleteAsync();
-        }
-
-        await _app.DisposeAsync();
-    }
-
     [Fact]
     public async Task Requires_a_session()
     {
-        var client = _app.CreateClient(_clientOptions);
+        var client = CreateClient();
 
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/resumes")).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized,
@@ -149,19 +111,6 @@ public class ResumeEndpointTests : IClassFixture<ApiFactory>, IAsyncLifetime
     [InlineData("..pdf", "resume.pdf")]
     public void Sanitizes_file_names(string input, string expected) =>
         Assert.Equal(expected, ResumeFileName.Sanitize(input, ".pdf"));
-
-    private async Task<HttpClient> SignIn(string user)
-    {
-        var client = _app.CreateClient(_clientOptions);
-        var response = await client.PostAsJsonAsync(
-            "/api/auth/google", new GoogleLoginRequest($"{_subjectPrefix}-{user}"));
-        response.EnsureSuccessStatusCode();
-        return client;
-    }
-
-    private static Task<HttpResponseMessage> Upload(HttpClient client, string fileName, byte[] content) =>
-        client.PostAsync("/api/resumes",
-            new MultipartFormDataContent { { new ByteArrayContent(content), "file", fileName } });
 
     private async Task AssertRejected(string fileName, byte[] content, HttpStatusCode status, string message)
     {

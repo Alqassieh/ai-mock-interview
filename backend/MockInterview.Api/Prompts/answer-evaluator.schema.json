@@ -1,0 +1,11 @@
+{
+  "type": "object",
+  "properties": {
+    "score": { "type": "integer", "minimum": 0, "maximum": 10 },
+    "strengths": { "type": "array", "items": { "type": "string" } },
+    "missing": { "type": "array", "items": { "type": "string" } },
+    "feedback": { "type": "string" }
+  },
+  "required": ["score", "strengths", "missing", "feedback"],
+  "additionalProperties": false
+}

@@ -1,1 +1,15 @@
 @import 'tailwindcss';
+
+/* Browsers draw progress bars very differently; unstyled, an empty one can look full. */
+progress {
+  @apply h-2 appearance-none overflow-hidden rounded-full border-0 bg-slate-200;
+}
+progress::-webkit-progress-bar {
+  @apply bg-slate-200;
+}
+progress::-webkit-progress-value {
+  @apply bg-blue-700;
+}
+progress::-moz-progress-bar {
+  @apply bg-blue-700;
+}

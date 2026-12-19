@@ -1,5 +1,8 @@
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
+using MockInterview.Api.Interviews;
 
 namespace MockInterview.Api.Tests;
 
@@ -15,5 +18,16 @@ public class ApiFactory : WebApplicationFactory<Program>
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseSetting("Google:ClientId", "test.apps.googleusercontent.com");
+        builder.UseSetting("Llm:ApiKey", ""); // tests must never call the real AI service
+
+        // Don't wait between attempts.
+        for (var i = 0; i < 3; i++)
+        {
+            builder.UseSetting($"Interview:EvaluationRetrySeconds:{i}", "0");
+        }
+
+        // The database is shared with the development app: don't evaluate its interrupted interviews.
+        builder.ConfigureTestServices(services => services.Remove(
+            services.Single(service => service.ImplementationType == typeof(EvaluationRecovery))));
     }
 }

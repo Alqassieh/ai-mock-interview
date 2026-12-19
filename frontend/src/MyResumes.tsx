@@ -1,34 +1,11 @@
 import { useEffect, useState, type ChangeEvent, type DragEvent } from 'react'
+import { HttpError, messageOf, request, toError } from './api.ts'
+import StartInterview from './StartInterview.tsx'
 
 type Resume = { id: string; fileName: string; uploadedAt: string }
 type ResumeDetail = Resume & { extractedText: string }
 
 const maxFileSize = 5 * 1024 * 1024
-
-class HttpError extends Error {
-  status: number
-
-  constructor(status: number, message: string) {
-    super(message)
-    this.status = status
-  }
-}
-
-function toError(status: number, body: string): HttpError {
-  try {
-    const { detail } = JSON.parse(body)
-    if (typeof detail === 'string') return new HttpError(status, detail)
-  } catch {
-    // Not one of the API's own error messages
-  }
-  return new HttpError(status, `Something went wrong (HTTP ${status})`)
-}
-
-async function request(url: string, init?: RequestInit): Promise<Response> {
-  const response = await fetch(url, init)
-  if (!response.ok) throw toError(response.status, await response.text())
-  return response
-}
 
 // fetch can't report upload progress, XMLHttpRequest can.
 function uploadFile(file: File, onProgress: (percent: number) => void): Promise<Resume> {
@@ -70,7 +47,7 @@ export default function MyResumes({ onSessionExpired }: { onSessionExpired: () =
 
   function handleError(e: unknown) {
     if (e instanceof HttpError && e.status === 401) onSessionExpired()
-    else setError(e instanceof HttpError ? e.message : 'Could not reach the server')
+    else setError(messageOf(e))
   }
 
   useEffect(() => {
@@ -202,6 +179,7 @@ export default function MyResumes({ onSessionExpired }: { onSessionExpired: () =
                   Delete
                 </button>
               </div>
+              <StartInterview resumeId={resume.id} onSessionExpired={onSessionExpired} />
               {selectedId === resume.id && (
                 <pre className="mt-3 max-h-96 overflow-auto rounded-md bg-slate-50 p-3 font-sans text-sm break-words whitespace-pre-wrap">
                   {preview?.id === resume.id ? preview.extractedText : 'Loading…'}

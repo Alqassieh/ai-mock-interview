@@ -117,5 +117,5 @@ public static class ResumeEndpoints
     }
 
     private static IResult Error(string message, int statusCode = StatusCodes.Status400BadRequest) =>
-        Results.Problem(detail: message, statusCode: statusCode);
+        ApiResults.Error(message, statusCode);
 }

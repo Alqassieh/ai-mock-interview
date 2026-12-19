@@ -1,0 +1,12 @@
+{
+  "type": "object",
+  "properties": {
+    "skills": { "type": "array", "items": { "type": "string" } },
+    "experienceLevel": { "type": "string" },
+    "matchingKeywords": { "type": "array", "items": { "type": "string" } },
+    "missingKeywords": { "type": "array", "items": { "type": "string" } },
+    "summary": { "type": "string" }
+  },
+  "required": ["skills", "experienceLevel", "matchingKeywords", "missingKeywords", "summary"],
+  "additionalProperties": false
+}

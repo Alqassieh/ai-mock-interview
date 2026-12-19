@@ -1,5 +1,7 @@
 import { GoogleLogin, googleLogout, GoogleOAuthProvider } from '@react-oauth/google'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
+import InterviewPage from './InterviewPage.tsx'
+import MyInterviews from './MyInterviews.tsx'
 import MyResumes from './MyResumes.tsx'
 import SystemHealth from './SystemHealth.tsx'
 
@@ -7,7 +9,15 @@ type User = { id: string; email: string; name: string; pictureUrl: string | null
 
 const clientId: string | undefined = import.meta.env.VITE_GOOGLE_CLIENT_ID
 
+function subscribeToHash(onChange: () => void) {
+  window.addEventListener('hashchange', onChange)
+  return () => window.removeEventListener('hashchange', onChange)
+}
+
 export default function App() {
+  // The interview is in the URL (#/interviews/{id}), so that refresh and the back button work.
+  const hash = useSyncExternalStore(subscribeToHash, () => window.location.hash)
+  const interviewId = hash.match(/^#\/interviews\/([\w-]+)$/)?.[1]
   // undefined while the session is being restored, null when signed out
   const [user, setUser] = useState<User | null | undefined>(undefined)
   const [error, setError] = useState<string | null>(null)
@@ -52,10 +62,16 @@ export default function App() {
       const response = await fetch('/api/auth/logout', { method: 'POST' })
       if (!response.ok) throw new Error(`HTTP ${response.status}`)
       googleLogout() // stops Google from automatically selecting this account next time
+      window.location.hash = ''
       setUser(null)
     } catch (e) {
       setError(`Sign-out failed (${(e as Error).message})`)
     }
+  }
+
+  function onSessionExpired() {
+    setUser(null)
+    setError('Your session has expired. Please sign in again.')
   }
 
   if (user) {
@@ -75,12 +91,14 @@ export default function App() {
           </button>
         </header>
         {error && <p className="text-red-700">{error}</p>}
-        <MyResumes
-          onSessionExpired={() => {
-            setUser(null)
-            setError('Your session has expired. Please sign in again.')
-          }}
-        />
+        {interviewId ? (
+          <InterviewPage key={interviewId} id={interviewId} onSessionExpired={onSessionExpired} />
+        ) : (
+          <>
+            <MyResumes onSessionExpired={onSessionExpired} />
+            <MyInterviews onSessionExpired={onSessionExpired} />
+          </>
+        )}
       </main>
     )
   }
