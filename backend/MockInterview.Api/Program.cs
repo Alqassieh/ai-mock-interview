@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.EntityFrameworkCore;
 using MockInterview.Api.Auth;
 using MockInterview.Api.Data;
+using MockInterview.Api.Resumes;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -68,6 +69,7 @@ app.MapGet("/api/health", async (AppDbContext db, CancellationToken cancellation
             statusCode: StatusCodes.Status503ServiceUnavailable));
 
 app.MapAuthEndpoints();
+app.MapResumeEndpoints();
 
 app.Run();
 

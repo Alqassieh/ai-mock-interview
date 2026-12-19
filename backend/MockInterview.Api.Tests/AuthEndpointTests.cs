@@ -1,6 +1,5 @@
 using System.Net;
 using System.Net.Http.Json;
-using Google.Apis.Auth;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -39,7 +38,7 @@ public class AuthEndpointTests(ApiFactory factory) : IClassFixture<ApiFactory>
     {
         var subject = $"test-{Guid.NewGuid()}";
         await using var app = factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
-            services.AddSingleton<IGoogleTokenVerifier>(new FakeVerifier(subject))));
+            services.AddSingleton<IGoogleTokenVerifier>(new FakeGoogleTokenVerifier())));
         using var scope = app.Services.CreateScope();
         var users = scope.ServiceProvider.GetRequiredService<AppDbContext>().Users
             .AsNoTracking().Where(u => u.GoogleSubjectId == subject);
@@ -47,7 +46,7 @@ public class AuthEndpointTests(ApiFactory factory) : IClassFixture<ApiFactory>
 
         try
         {
-            var login = await client.PostAsJsonAsync("/api/auth/google", new GoogleLoginRequest("valid"));
+            var login = await client.PostAsJsonAsync("/api/auth/google", new GoogleLoginRequest(subject));
             Assert.Equal(HttpStatusCode.OK, login.StatusCode);
             var cookie = Assert.Single(login.Headers.GetValues("Set-Cookie")).ToLowerInvariant();
             Assert.Contains("httponly", cookie);
@@ -58,7 +57,7 @@ public class AuthEndpointTests(ApiFactory factory) : IClassFixture<ApiFactory>
             var me = await client.GetFromJsonAsync<UserResponse>("/api/auth/me");
             Assert.Equal(new UserResponse(first.Id, "test@example.com", "Test User", null), me);
 
-            await client.PostAsJsonAsync("/api/auth/google", new GoogleLoginRequest("valid"));
+            await client.PostAsJsonAsync("/api/auth/google", new GoogleLoginRequest(subject));
             var second = await users.SingleAsync();
             Assert.Equal(first.CreatedAt, second.CreatedAt);
             Assert.True(second.LastLoginAt > first.LastLoginAt);
@@ -71,12 +70,5 @@ public class AuthEndpointTests(ApiFactory factory) : IClassFixture<ApiFactory>
         {
             await users.ExecuteDeleteAsync();
         }
-    }
-
-    private class FakeVerifier(string subject) : IGoogleTokenVerifier
-    {
-        public Task<GoogleJsonWebSignature.Payload?> VerifyAsync(string idToken) =>
-            Task.FromResult<GoogleJsonWebSignature.Payload?>(
-                new() { Subject = subject, Email = "test@example.com", Name = "Test User" });
     }
 }

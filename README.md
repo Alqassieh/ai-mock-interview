@@ -1,6 +1,6 @@
 # AI Mock Interview
 
-AI Mock Interview is a web app for practising job interviews with an AI interviewer. It is built with an ASP.NET Core Web API (.NET 10), a React + TypeScript frontend, and PostgreSQL. So far it has Google sign-in with a cookie session, and a health check that verifies the database connection. The AI and interview features are not implemented yet.
+AI Mock Interview is a web app for practising job interviews with an AI interviewer. It is built with an ASP.NET Core Web API (.NET 10), a React + TypeScript frontend, and PostgreSQL. So far it has Google sign-in with a cookie session, resume upload with text extraction, and a health check that verifies the database connection. The AI and interview features are not implemented yet.
 
 ## Google Cloud setup
 
@@ -116,6 +116,19 @@ The frontend gets an ID token from Google and posts it to the API, which verifie
 
 Safari does not accept `Secure` cookies on `http://localhost`, so use Chrome, Edge or Firefox there.
 
+## Resumes
+
+Signed-in users can upload resumes as PDF or DOCX, up to 5 MB. The API checks the type from the file's content, extracts the text in memory, and stores only the text (at most 20,000 characters) and a sanitized file name. The original file is never written to disk. Scanned PDFs without selectable text are rejected.
+
+| Endpoint | Result |
+| --- | --- |
+| `POST /api/resumes` | Uploads a resume (multipart field `file`); 201, or 400/413 with the reason in `detail` |
+| `GET /api/resumes` | The user's resumes, newest first, without their text |
+| `GET /api/resumes/{id}` | One resume with its text |
+| `DELETE /api/resumes/{id}` | Deletes a resume; 204 |
+
+All of them return 401 without a session. Another user's resume returns 404, the same as one that doesn't exist.
+
 ## Folder structure
 
 ```
@@ -126,6 +139,7 @@ Safari does not accept `Secure` cookies on `http://localhost`, so use Chrome, Ed
 │   ├── MockInterview.Api/          # Web API
 │   │   ├── Program.cs              # Configuration, session cookie, CORS and health endpoint
 │   │   ├── Auth/                   # Google token verification and auth endpoints
+│   │   ├── Resumes/                # Resume endpoints, text extraction and file name cleanup
 │   │   └── Data/                   # DbContext, entities and migrations
 │   └── MockInterview.Api.Tests/    # xUnit tests
 ├── frontend/

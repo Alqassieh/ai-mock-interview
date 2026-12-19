@@ -1,5 +1,6 @@
 import { GoogleLogin, googleLogout, GoogleOAuthProvider } from '@react-oauth/google'
 import { useEffect, useState } from 'react'
+import MyResumes from './MyResumes.tsx'
 import SystemHealth from './SystemHealth.tsx'
 
 type User = { id: string; email: string; name: string; pictureUrl: string | null }
@@ -57,14 +58,14 @@ export default function App() {
     }
   }
 
-  return (
-    <main className="flex min-h-screen flex-col items-center justify-center gap-6 bg-slate-50 text-slate-900">
-      {user ? (
-        <>
+  if (user) {
+    return (
+      <main className="flex min-h-screen flex-col items-center gap-8 bg-slate-50 p-6 text-slate-900">
+        <header className="flex w-full max-w-2xl items-center gap-4">
           {user.pictureUrl && (
-            <img src={user.pictureUrl} alt="" referrerPolicy="no-referrer" className="size-20 rounded-full" />
+            <img src={user.pictureUrl} alt="" referrerPolicy="no-referrer" className="size-12 rounded-full" />
           )}
-          <h1 className="text-3xl font-semibold">Welcome, {user.name}</h1>
+          <h1 className="min-w-0 flex-1 truncate text-2xl font-semibold">Welcome, {user.name}</h1>
           <button
             type="button"
             onClick={signOut}
@@ -72,26 +73,35 @@ export default function App() {
           >
             Log out
           </button>
-        </>
-      ) : (
-        <>
-          <h1 className="text-3xl font-semibold">AI Mock Interview</h1>
-          {user === undefined && <p className="text-slate-500">Loading…</p>}
-          {user === null && !clientId && (
-            <p className="text-red-700">VITE_GOOGLE_CLIENT_ID is not set in frontend/.env.local (see README)</p>
-          )}
-          {user === null && clientId && (
-            <GoogleOAuthProvider clientId={clientId}>
-              <GoogleLogin
-                onSuccess={({ credential }) => signIn(credential)}
-                onError={() => setError('Google sign-in failed')}
-              />
-            </GoogleOAuthProvider>
-          )}
-        </>
+        </header>
+        {error && <p className="text-red-700">{error}</p>}
+        <MyResumes
+          onSessionExpired={() => {
+            setUser(null)
+            setError('Your session has expired. Please sign in again.')
+          }}
+        />
+      </main>
+    )
+  }
+
+  return (
+    <main className="flex min-h-screen flex-col items-center justify-center gap-6 bg-slate-50 text-slate-900">
+      <h1 className="text-3xl font-semibold">AI Mock Interview</h1>
+      {user === undefined && <p className="text-slate-500">Loading…</p>}
+      {user === null && !clientId && (
+        <p className="text-red-700">VITE_GOOGLE_CLIENT_ID is not set in frontend/.env.local (see README)</p>
+      )}
+      {user === null && clientId && (
+        <GoogleOAuthProvider clientId={clientId}>
+          <GoogleLogin
+            onSuccess={({ credential }) => signIn(credential)}
+            onError={() => setError('Google sign-in failed')}
+          />
+        </GoogleOAuthProvider>
       )}
       {error && <p className="text-red-700">{error}</p>}
-      {!user && <SystemHealth />}
+      <SystemHealth />
     </main>
   )
 }

@@ -58,8 +58,7 @@ public static class AuthEndpoints
 
     private static async Task<IResult> GetCurrentUser(ClaimsPrincipal principal, AppDbContext db)
     {
-        var id = Guid.Parse(principal.FindFirstValue(ClaimTypes.NameIdentifier)!);
-        var user = await db.Users.FindAsync(id);
+        var user = await db.Users.FindAsync(principal.GetUserId());
 
         // The session can outlive the user, e.g. after the database is reset.
         return user is null ? Results.Unauthorized() : Results.Ok(ToResponse(user));
