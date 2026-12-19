@@ -8,6 +8,7 @@ export default defineConfig({
   server: {
     port: 5173,
     strictPort: true, // the API's CORS policy allows exactly this origin
+    allowedHosts: ['.app.github.dev'], // GitHub Codespaces forwarded URLs
     proxy: {
       '/api': 'http://localhost:5080',
     },

@@ -1,6 +1,27 @@
 # AI Mock Interview
 
-AI Mock Interview is a web app for practising job interviews with an AI interviewer. It is built with an ASP.NET Core Web API (.NET 10), a React + TypeScript frontend, and PostgreSQL. The repository currently contains only the project skeleton: a health endpoint that checks the database connection and a page that displays the result. Authentication, AI and interview features are not implemented yet.
+AI Mock Interview is a web app for practising job interviews with an AI interviewer. It is built with an ASP.NET Core Web API (.NET 10), a React + TypeScript frontend, and PostgreSQL. So far it has Google sign-in with a cookie session, and a health check that verifies the database connection. The AI and interview features are not implemented yet.
+
+## Google Cloud setup
+
+Sign-in needs a Google OAuth client ID (free, one-time):
+
+1. Open the [Google Cloud Console](https://console.cloud.google.com/) and create or select a project.
+2. Open **Google Auth Platform** and, if prompted, click **Get started**. Enter an app name and support email, choose **External** as the audience, and finish.
+3. Under **Audience**, while the app is in *Testing*, add the Google accounts that will sign in as **Test users**.
+4. Under **Clients**, click **Create client** and choose **Web application**.
+5. Under **Authorized JavaScript origins**, add every origin you open the app from, with no path or trailing slash:
+   - `http://localhost:5173` and `http://localhost`
+   - In GitHub Codespaces, also the forwarded URL. Print it with:
+
+     ```bash
+     echo "https://${CODESPACE_NAME}-5173.${GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN}"
+     ```
+
+   Leave **Authorized redirect URIs** empty; this flow doesn't use them.
+6. Click **Create** and copy the **Client ID** (it ends in `.apps.googleusercontent.com`). The client secret is not needed. Changes to origins can take from a few minutes to a few hours to apply.
+
+Every codespace has its own URL, so a new codespace needs its own origin added.
 
 ## Running locally
 
@@ -20,7 +41,15 @@ Commands use bash and start from the repository root.
    docker compose up -d --wait
    ```
 
-3. **Apply migrations and start the API** on http://localhost:5080:
+3. **Set the Google client ID** for the backend and the frontend (the same value for both):
+
+   ```bash
+   CLIENT_ID="<your client ID>"
+   dotnet user-secrets set "Google:ClientId" "$CLIENT_ID" --project backend/MockInterview.Api
+   echo "VITE_GOOGLE_CLIENT_ID=$CLIENT_ID" > frontend/.env.local
+   ```
+
+4. **Apply migrations and start the API** on http://localhost:5080:
 
    ```bash
    set -a; source .env; set +a   # exports ConnectionStrings__Default
@@ -31,7 +60,7 @@ Commands use bash and start from the repository root.
    dotnet run --project MockInterview.Api
    ```
 
-4. **Start the frontend** in a second terminal, then open http://localhost:5173:
+5. **Start the frontend** in a second terminal, then open http://localhost:5173 (in Codespaces, open the forwarded URL for port 5173 instead):
 
    ```bash
    cd frontend
@@ -39,9 +68,11 @@ Commands use bash and start from the repository root.
    npm run dev
    ```
 
+Restart the API after changing user secrets, and Vite after changing `.env.local`; both read them only at startup.
+
 The Vite dev server proxies `/api` to the API, so the browser makes no cross-origin requests in development.
 
-### Using user secrets instead
+### Using user secrets for the connection string
 
 To avoid loading `.env` in every terminal, store the connection string once with user secrets:
 
@@ -52,7 +83,7 @@ dotnet user-secrets set "ConnectionStrings:Default" "Host=localhost;Port=5432;Da
 
 ### Tests
 
-The test uses the real database, so Postgres must be running and the connection string set (through `.env` or user secrets):
+The tests use the real database, so Postgres must be running with migrations applied, and the connection string set (through `.env` or user secrets). They don't need a Google client ID:
 
 ```bash
 set -a; source .env; set +a
@@ -73,6 +104,18 @@ dotnet ef migrations add <Name> --project MockInterview.Api --output-dir Data/Mi
 
 `docker compose down` keeps the data; `docker compose down -v` deletes it.
 
+## Authentication
+
+The frontend gets an ID token from Google and posts it to the API, which verifies it and sets a session cookie (`HttpOnly`, `Secure`, `SameSite=Strict`, 7 days). Nothing is stored in `localStorage`.
+
+| Endpoint | Result |
+| --- | --- |
+| `POST /api/auth/google` | Signs in with `{ "idToken": "..." }`; returns the user, or 401 if the token is invalid |
+| `GET /api/auth/me` | The current user, or 401 |
+| `POST /api/auth/logout` | Ends the session; 204 |
+
+Safari does not accept `Secure` cookies on `http://localhost`, so use Chrome, Edge or Firefox there.
+
 ## Folder structure
 
 ```
@@ -81,8 +124,9 @@ dotnet ef migrations add <Name> --project MockInterview.Api --output-dir Data/Mi
 │   ├── MockInterview.slnx          # Solution
 │   ├── dotnet-tools.json           # Pins the dotnet-ef CLI
 │   ├── MockInterview.Api/          # Web API
-│   │   ├── Program.cs              # Configuration, CORS and endpoints
-│   │   └── Data/                   # DbContext and migrations
+│   │   ├── Program.cs              # Configuration, session cookie, CORS and health endpoint
+│   │   ├── Auth/                   # Google token verification and auth endpoints
+│   │   └── Data/                   # DbContext, entities and migrations
 │   └── MockInterview.Api.Tests/    # xUnit tests
 ├── frontend/
 │   ├── src/                        # React app

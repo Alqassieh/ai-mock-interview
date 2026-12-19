@@ -1,51 +1,97 @@
+import { GoogleLogin, googleLogout, GoogleOAuthProvider } from '@react-oauth/google'
 import { useEffect, useState } from 'react'
+import SystemHealth from './SystemHealth.tsx'
 
-type Health = { status: string; db: string }
+type User = { id: string; email: string; name: string; pictureUrl: string | null }
 
-async function fetchHealth(signal: AbortSignal): Promise<Health> {
-  const response = await fetch('/api/health', { signal })
-  // The API answers 503 with a JSON body when the database is down;
-  // anything that isn't JSON means the API itself wasn't reached.
-  if (!response.headers.get('content-type')?.includes('application/json')) {
-    throw new Error(`API unreachable (HTTP ${response.status})`)
-  }
-  return response.json()
-}
+const clientId: string | undefined = import.meta.env.VITE_GOOGLE_CLIENT_ID
 
 export default function App() {
-  const [health, setHealth] = useState<Health | null>(null)
+  // undefined while the session is being restored, null when signed out
+  const [user, setUser] = useState<User | null | undefined>(undefined)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
     const controller = new AbortController()
-    fetchHealth(controller.signal)
-      .then(setHealth)
-      .catch((e: Error) => {
-        if (!controller.signal.aborted) setError(e.message)
+    fetch('/api/auth/me', { signal: controller.signal })
+      .then(async (response) => {
+        if (response.ok) {
+          setUser(await response.json())
+          return
+        }
+        setUser(null)
+        if (response.status !== 401) setError(`Could not check your session (HTTP ${response.status})`)
+      })
+      .catch(() => {
+        if (controller.signal.aborted) return
+        setUser(null)
+        setError('Could not reach the server')
       })
     return () => controller.abort()
   }, [])
 
+  async function signIn(idToken: string | undefined) {
+    setError(null)
+    try {
+      const response = await fetch('/api/auth/google', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ idToken }),
+      })
+      if (!response.ok) throw new Error(`HTTP ${response.status}`)
+      setUser(await response.json())
+    } catch (e) {
+      setError(`Sign-in failed (${(e as Error).message})`)
+    }
+  }
+
+  async function signOut() {
+    setError(null)
+    try {
+      const response = await fetch('/api/auth/logout', { method: 'POST' })
+      if (!response.ok) throw new Error(`HTTP ${response.status}`)
+      googleLogout() // stops Google from automatically selecting this account next time
+      setUser(null)
+    } catch (e) {
+      setError(`Sign-out failed (${(e as Error).message})`)
+    }
+  }
+
   return (
     <main className="flex min-h-screen flex-col items-center justify-center gap-6 bg-slate-50 text-slate-900">
-      <h1 className="text-3xl font-semibold">AI Mock Interview</h1>
-      <section className="w-72 rounded-lg border border-slate-200 bg-white p-6">
-        <h2 className="mb-3 font-medium">System health</h2>
-        {error && <p className="text-red-700">{error}</p>}
-        {!error && !health && <p className="text-slate-500">Checking…</p>}
-        {health && (
-          <dl className={health.status === 'ok' ? 'text-green-700' : 'text-red-700'}>
-            <div className="flex justify-between">
-              <dt className="text-slate-600">API</dt>
-              <dd>{health.status}</dd>
-            </div>
-            <div className="flex justify-between">
-              <dt className="text-slate-600">Database</dt>
-              <dd>{health.db}</dd>
-            </div>
-          </dl>
-        )}
-      </section>
+      {user ? (
+        <>
+          {user.pictureUrl && (
+            <img src={user.pictureUrl} alt="" referrerPolicy="no-referrer" className="size-20 rounded-full" />
+          )}
+          <h1 className="text-3xl font-semibold">Welcome, {user.name}</h1>
+          <button
+            type="button"
+            onClick={signOut}
+            className="cursor-pointer rounded-md border border-slate-300 bg-white px-4 py-2 hover:bg-slate-100"
+          >
+            Log out
+          </button>
+        </>
+      ) : (
+        <>
+          <h1 className="text-3xl font-semibold">AI Mock Interview</h1>
+          {user === undefined && <p className="text-slate-500">Loading…</p>}
+          {user === null && !clientId && (
+            <p className="text-red-700">VITE_GOOGLE_CLIENT_ID is not set in frontend/.env.local (see README)</p>
+          )}
+          {user === null && clientId && (
+            <GoogleOAuthProvider clientId={clientId}>
+              <GoogleLogin
+                onSuccess={({ credential }) => signIn(credential)}
+                onError={() => setError('Google sign-in failed')}
+              />
+            </GoogleOAuthProvider>
+          )}
+        </>
+      )}
+      {error && <p className="text-red-700">{error}</p>}
+      {!user && <SystemHealth />}
     </main>
   )
 }
