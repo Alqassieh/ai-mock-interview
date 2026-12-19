@@ -1,0 +1,25 @@
+/** Shared class names and score colours. Kept out of ui.tsx so that file only exports components. */
+
+/* ---------- Buttons (class names, so <a> and <button> share them) ---------- */
+
+const base =
+  'inline-flex items-center justify-center gap-2 rounded-full font-semibold transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-50'
+export const btn = {
+  primary: `${base} h-11 px-6 text-[15px] bg-brand text-white hover:bg-brand-hover`,
+  secondary: `${base} h-11 px-6 text-[15px] border border-slate-300 bg-white text-ink hover:bg-canvas`,
+  small: `${base} h-9 px-4 text-sm border border-slate-300 bg-white text-ink hover:bg-canvas`,
+  ghost: `${base} h-9 px-3 text-sm text-subtle hover:bg-line-soft hover:text-ink`,
+  danger: `${base} h-9 px-3 text-sm text-weak hover:bg-weak-bg`,
+}
+
+export type Tone = 'good' | 'okay' | 'weak'
+export function toneOf(score: number): Tone {
+  if (score >= 7) return 'good'
+  return score >= 4 ? 'okay' : 'weak'
+}
+export const toneClasses: Record<Tone, { text: string; bg: string; line: string; stroke: string }> = {
+  good: { text: 'text-good', bg: 'bg-good-bg', line: 'border-good-line', stroke: '#10B981' },
+  okay: { text: 'text-okay', bg: 'bg-okay-bg', line: 'border-okay-line', stroke: '#F59E0B' },
+  weak: { text: 'text-weak', bg: 'bg-weak-bg', line: 'border-weak-line', stroke: '#EF4444' },
+}
+

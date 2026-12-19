@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { HttpError, messageOf, request } from './api.ts'
 import { formatTime } from './format.ts'
-import type { InterviewStatus } from './InterviewPage.tsx'
+import type { Interview, InterviewStatus } from './InterviewPage.tsx'
+import { FocusShell, SidebarLabel } from './Layout.tsx'
+import { Alert, Avatar, Icon, Ring, Skeleton, Spinner, type User } from './ui.tsx'
+import { btn } from './styles.ts'
 
 type Question = {
   order: number
@@ -13,14 +16,21 @@ type Question = {
 }
 
 type Props = {
-  interviewId: string
+  interview: Interview
+  user: User
   onStatus: (status: InterviewStatus) => void
   onSessionExpired: () => void
 }
 
 const maxAnswerLength = 5000
 
-export default function QuestionView({ interviewId, onStatus, onSessionExpired }: Props) {
+function timerColor(secondsLeft: number) {
+  if (secondsLeft <= 10) return '#EF4444'
+  return secondsLeft <= 30 ? '#F59E0B' : '#2E5BFF'
+}
+
+export default function QuestionView({ interview, user, onStatus, onSessionExpired }: Props) {
+  const interviewId = interview.id
   const [question, setQuestion] = useState<Question | null>(null)
   const [deadline, setDeadline] = useState(0)
   const [secondsLeft, setSecondsLeft] = useState(0)
@@ -106,78 +116,154 @@ export default function QuestionView({ interviewId, onStatus, onSessionExpired }
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- one timer per question
   }, [question, deadline])
 
-  if (!question) {
-    return error ? (
-      <p role="alert" className="rounded-md border border-red-200 bg-red-50 p-3 text-red-700">
-        {error}
-      </p>
-    ) : (
-      <p className="text-slate-500">Loading…</p>
-    )
-  }
-
   function onSubmit(e: FormEvent) {
     e.preventDefault()
     if (question) submit(question.order)
   }
 
-  const timeIsUp = secondsLeft === 0
+  function leave() {
+    if (window.confirm('Leave the interview? The clock keeps running, and an unanswered question is sent when its time runs out.')) {
+      window.location.hash = '#/'
+    }
+  }
+
+  const count = question?.questionCount ?? interview.questionCount
+  const current = question?.order ?? 1
+  const timeIsUp = question !== null && secondsLeft === 0
+
+  const sidebar = (
+    <>
+      <div>
+        <SidebarLabel>Questions</SidebarLabel>
+        <ol className="grid grid-cols-5 gap-2 md:grid-cols-4">
+          {Array.from({ length: count }, (_, i) => {
+            const n = i + 1
+            const state = n < current ? 'answered' : n === current ? 'current' : 'locked'
+            return (
+              <li
+                key={n}
+                aria-current={state === 'current' ? 'step' : undefined}
+                aria-label={`Question ${n}, ${state}`}
+                className={`flex h-10 items-center justify-center rounded-[10px] border text-sm font-semibold ${
+                  state === 'current'
+                    ? 'border-brand bg-brand text-white'
+                    : state === 'answered'
+                      ? 'border-brand-line bg-brand-soft text-brand'
+                      : 'border-line bg-white text-slate-400'
+                }`}
+              >
+                {n}
+              </li>
+            )
+          })}
+        </ol>
+        <ul className="mt-4 flex flex-col gap-2 text-xs text-muted">
+          <li className="flex items-center gap-2"><span className="size-2.5 rounded-[3px] border border-brand-line bg-brand-soft" />Answered</li>
+          <li className="flex items-center gap-2"><span className="size-2.5 rounded-[3px] bg-brand" />Current</li>
+          <li className="flex items-center gap-2"><span className="size-2.5 rounded-[3px] border border-line bg-white" />Locked</li>
+        </ul>
+      </div>
+      <button type="button" onClick={leave} className={`${btn.secondary} mt-auto h-10 w-full text-sm`}>
+        <Icon name="logout" className="size-4" />
+        Leave interview
+      </button>
+    </>
+  )
+
   return (
-    <form onSubmit={onSubmit} className="flex flex-col gap-4">
-      <div className="flex items-center justify-between">
-        <p className="font-medium">
-          Question {question.order} of {question.questionCount}
-        </p>
-        <p
-          role="timer"
-          className={`text-2xl font-semibold tabular-nums ${secondsLeft <= 15 ? 'text-red-700' : 'text-slate-800'}`}
-        >
-          {formatTime(secondsLeft)}
-        </p>
-      </div>
-      <progress
-        value={question.order - 1}
-        max={question.questionCount}
-        aria-label="Answered questions"
-        className="w-full"
-      />
-
-      <section className="flex flex-col items-start gap-3 rounded-lg border border-slate-200 bg-white p-5">
-        <span className="rounded-full bg-blue-100 px-3 py-1 text-sm text-blue-900 capitalize">{question.type}</span>
-        <p className="text-lg">{question.text}</p>
-      </section>
-
-      <label className="text-sm font-medium">
-        Your answer
-        <textarea
-          key={question.order}
-          autoFocus
-          rows={8}
-          maxLength={maxAnswerLength}
-          value={text}
-          disabled={submitting || timeIsUp}
-          onChange={(e) => changeText(question.order, e.target.value)}
-          className="mt-1 block w-full rounded-md border border-slate-300 bg-white p-3 text-base font-normal disabled:bg-slate-100"
-        />
-      </label>
-
-      {error && (
-        <p role="alert" className="rounded-md border border-red-200 bg-red-50 p-3 text-red-700">
-          {error}
-        </p>
+    <FocusShell
+      sidebar={sidebar}
+      topLeft={<span className="truncate text-[15px] font-semibold">{interview.jobTitle}</span>}
+      topRight={<Avatar user={user} size={32} />}
+      progress={(current - 1) / count}
+    >
+      {!question && !error && (
+        <div className="flex flex-col gap-4">
+          <Skeleton className="h-5 w-40" />
+          <Skeleton className="h-16" />
+          <Skeleton className="mt-4 h-60" />
+        </div>
       )}
-      <div className="flex items-center justify-between">
-        <span className="text-sm text-slate-500">
-          {text.length} / {maxAnswerLength}
-        </span>
-        <button
-          type="submit"
-          disabled={submitting || (!text.trim() && !timeIsUp)}
-          className="cursor-pointer rounded-md bg-blue-700 px-4 py-2 text-white hover:bg-blue-800 disabled:cursor-default disabled:opacity-50"
-        >
-          {submitting ? 'Submitting…' : 'Submit answer'}
-        </button>
-      </div>
-    </form>
+      {!question && error && <Alert>{error}</Alert>}
+
+      {question && (
+        <form onSubmit={onSubmit} className="flex flex-col gap-7">
+          <div className="flex items-start justify-between gap-8">
+            <div className="flex min-w-0 flex-col gap-3.5">
+              <div className="flex items-center gap-2.5">
+                <span className="text-[13px] font-semibold text-muted">
+                  Question {question.order} of {question.questionCount}
+                </span>
+                <span className="rounded-full bg-brand-soft px-2.5 py-0.5 text-xs font-semibold text-brand capitalize">
+                  {question.type}
+                </span>
+              </div>
+              <h1 className="text-[22px] leading-[1.4] font-bold tracking-[-0.02em] sm:text-2xl">{question.text}</h1>
+            </div>
+            <div role="timer" aria-live="off">
+              <Ring
+                value={secondsLeft}
+                max={question.secondsPerQuestion}
+                size={84}
+                stroke={6}
+                color={timerColor(secondsLeft)}
+                label={`${formatTime(secondsLeft)} left`}
+              >
+                <span className="text-lg font-bold tabular-nums">{formatTime(secondsLeft)}</span>
+                <span className="text-[10px] font-medium text-muted">left</span>
+              </Ring>
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-2">
+            <label htmlFor="answer" className="text-sm font-semibold">
+              Your answer
+            </label>
+            <textarea
+              id="answer"
+              key={question.order}
+              autoFocus
+              rows={9}
+              maxLength={maxAnswerLength}
+              value={text}
+              disabled={submitting || timeIsUp}
+              placeholder="Explain your reasoning the way you would to an interviewer."
+              onChange={(e) => changeText(question.order, e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && text.trim()) {
+                  e.preventDefault()
+                  submit(question.order)
+                }
+              }}
+              className="min-h-60 w-full resize-y rounded-2xl border border-slate-300 bg-white px-4.5 py-4 text-[15px] leading-relaxed placeholder:text-slate-400 focus:border-brand focus:ring-3 focus:ring-brand/15 focus:outline-none disabled:bg-canvas"
+            />
+            <div className="flex justify-between text-xs text-muted">
+              <span>Ctrl + Enter to submit</span>
+              <span className="tabular-nums">
+                {text.length.toLocaleString()} / {maxAnswerLength.toLocaleString()}
+              </span>
+            </div>
+          </div>
+
+          {error && <Alert>{error}</Alert>}
+
+          <div className="flex justify-end border-t border-line-soft pt-5">
+            <button type="submit" disabled={submitting || (!text.trim() && !timeIsUp)} className={btn.primary}>
+              {submitting ? (
+                <>
+                  <Spinner className="size-4 border-white/40 border-t-white" />
+                  Submitting…
+                </>
+              ) : (
+                <>
+                  {question.order === question.questionCount ? 'Submit and finish' : 'Submit and next'}
+                  <Icon name="arrowRight" className="size-4" />
+                </>
+              )}
+            </button>
+          </div>
+        </form>
+      )}
+    </FocusShell>
   )
 }

@@ -1,8 +1,11 @@
 import { useEffect, useState } from 'react'
 import AnalysisView from './AnalysisView.tsx'
 import { HttpError, messageOf, request } from './api.ts'
+import { AppShell } from './Layout.tsx'
 import QuestionView from './QuestionView.tsx'
 import ResultsView from './ResultsView.tsx'
+import { Alert, Icon, LogoMark, Skeleton, Spinner, type User } from './ui.tsx'
+import { btn } from './styles.ts'
 
 export type InterviewStatus = 'ready' | 'inProgress' | 'evaluating' | 'evaluationFailed' | 'completed'
 
@@ -23,7 +26,9 @@ export type Interview = {
 
 const pollInterval = 2000
 
-export default function InterviewPage({ id, onSessionExpired }: { id: string; onSessionExpired: () => void }) {
+type Props = { id: string; user: User; onSignOut: () => void; onSessionExpired: () => void }
+
+export default function InterviewPage({ id, user, onSignOut, onSessionExpired }: Props) {
   const [interview, setInterview] = useState<Interview | null>(null)
   const [error, setError] = useState<string | null>(null)
   const status = interview?.status
@@ -74,52 +79,54 @@ export default function InterviewPage({ id, onSessionExpired }: { id: string; on
     }
   }
 
-  return (
-    <div className="flex w-full max-w-2xl flex-col gap-6">
-      {status !== 'inProgress' && (
-        <a href="#" className="text-blue-700 hover:underline">
-          ← Dashboard
-        </a>
-      )}
-      {interview && (
-        <h2 className="text-xl font-semibold break-words">Mock interview: {interview.jobTitle}</h2>
-      )}
-      {error && (
-        <p role="alert" className="rounded-md border border-red-200 bg-red-50 p-3 text-red-700">
-          {error}
-        </p>
-      )}
-      {!interview && !error && <p className="text-slate-500">Loading…</p>}
+  // The interview and its results take the whole screen, with their own sidebar.
+  if (interview && status === 'inProgress') {
+    return <QuestionView interview={interview} user={user} onStatus={setStatus} onSessionExpired={onSessionExpired} />
+  }
+  if (interview && status === 'completed') {
+    return <ResultsView interview={interview} user={user} onError={handleError} />
+  }
 
-      {interview && status === 'ready' && (
-        <AnalysisView interview={interview} onStart={() => setStatus('inProgress')} />
+  return (
+    <AppShell user={user} section={null} onSignOut={onSignOut}>
+      <a href="#/" className="mb-8 inline-flex items-center gap-2 text-sm font-medium text-muted hover:text-ink">
+        <Icon name="arrowLeft" className="size-4" />
+        Dashboard
+      </a>
+
+      {error && <Alert>{error}</Alert>}
+
+      {!interview && !error && (
+        <div className="flex flex-col gap-4">
+          <Skeleton className="h-10 w-80" />
+          <Skeleton className="h-5 w-96" />
+          <Skeleton className="mt-6 h-48" />
+        </div>
       )}
-      {status === 'inProgress' && (
-        <QuestionView interviewId={id} onStatus={setStatus} onSessionExpired={onSessionExpired} />
+
+      {interview && status === 'ready' && <AnalysisView interview={interview} onStart={() => setStatus('inProgress')} />}
+
+      {interview && status === 'evaluating' && (
+        <div role="status" className="flex min-h-[420px] flex-col items-center justify-center gap-6 text-center">
+          <div className="relative">
+            <LogoMark size={56} />
+            <Spinner className="absolute -inset-3 size-[80px] border-[3px]" />
+          </div>
+          <div>
+            <p className="text-xl font-bold tracking-[-0.02em]">Evaluating your answers…</p>
+            <p className="mt-2 text-sm text-muted">You can leave this page. Your results are saved and will be on your dashboard.</p>
+          </div>
+        </div>
       )}
-      {status === 'evaluating' && (
-        <p
-          role="status"
-          className="flex flex-col items-center gap-4 rounded-lg border border-slate-200 bg-white p-12 text-lg"
-        >
-          <span className="size-10 animate-spin rounded-full border-4 border-blue-200 border-t-blue-700" />
-          Evaluating your answers…
-          <span className="text-sm text-slate-500">You can leave this page, the results are saved.</span>
-        </p>
-      )}
-      {status === 'evaluationFailed' && (
-        <section className="flex flex-col items-start gap-3 rounded-lg border border-red-200 bg-red-50 p-5">
-          <p className="text-red-800">Your answers are saved, but evaluating them failed.</p>
-          <button
-            type="button"
-            onClick={retryEvaluation}
-            className="cursor-pointer rounded-md bg-blue-700 px-4 py-2 text-white hover:bg-blue-800"
-          >
+
+      {interview && status === 'evaluationFailed' && (
+        <div className="flex flex-col items-start gap-4 rounded-2xl border border-weak-line bg-weak-bg p-6">
+          <p className="text-[15px] font-semibold text-weak">Your answers are saved, but evaluating them failed.</p>
+          <button type="button" onClick={retryEvaluation} className={btn.primary}>
             Try again
           </button>
-        </section>
+        </div>
       )}
-      {status === 'completed' && <ResultsView interviewId={id} onError={handleError} />}
-    </div>
+    </AppShell>
   )
 }

@@ -1,15 +1,47 @@
 @import 'tailwindcss';
+@import '@fontsource-variable/inter';
 
-/* Browsers draw progress bars very differently; unstyled, an empty one can look full. */
-progress {
-  @apply h-2 appearance-none overflow-hidden rounded-full border-0 bg-slate-200;
+/* One place for the design tokens. Tailwind turns each into utilities: bg-brand, text-ink, … */
+@theme {
+  --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
+
+  --color-brand: #2e5bff;
+  --color-brand-hover: #1e40d8;
+  --color-brand-soft: #eef2ff;
+  --color-brand-line: #c7d2fe;
+
+  --color-ink: #0f172a;
+  --color-muted: #64748b;
+  --color-subtle: #475569;
+  --color-line: #e2e8f0;
+  --color-line-soft: #f1f5f9;
+  --color-canvas: #f8fafc;
+
+  --color-good: #047857;
+  --color-good-bg: #ecfdf5;
+  --color-good-line: #a7f3d0;
+  --color-okay: #b45309;
+  --color-okay-bg: #fffbeb;
+  --color-okay-line: #fde68a;
+  --color-weak: #b91c1c;
+  --color-weak-bg: #fef2f2;
+  --color-weak-line: #fecaca;
 }
-progress::-webkit-progress-bar {
-  @apply bg-slate-200;
+
+@layer base {
+  html {
+    @apply bg-white text-ink antialiased;
+  }
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-brand;
+  }
 }
-progress::-webkit-progress-value {
-  @apply bg-blue-700;
-}
-progress::-moz-progress-bar {
-  @apply bg-blue-700;
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
 }

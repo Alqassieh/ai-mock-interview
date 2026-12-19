@@ -1,11 +1,12 @@
-import { GoogleLogin, googleLogout, GoogleOAuthProvider } from '@react-oauth/google'
+import { googleLogout, GoogleOAuthProvider } from '@react-oauth/google'
 import { useEffect, useState, useSyncExternalStore } from 'react'
+import Dashboard from './Dashboard.tsx'
 import InterviewPage from './InterviewPage.tsx'
-import MyInterviews from './MyInterviews.tsx'
-import MyResumes from './MyResumes.tsx'
-import SystemHealth from './SystemHealth.tsx'
-
-type User = { id: string; email: string; name: string; pictureUrl: string | null }
+import { AppShell } from './Layout.tsx'
+import LoginPage from './LoginPage.tsx'
+import NewInterview from './NewInterview.tsx'
+import ResumesPage from './ResumesPage.tsx'
+import { Alert, LogoMark, Spinner, type User } from './ui.tsx'
 
 const clientId: string | undefined = import.meta.env.VITE_GOOGLE_CLIENT_ID
 
@@ -14,10 +15,31 @@ function subscribeToHash(onChange: () => void) {
   return () => window.removeEventListener('hashchange', onChange)
 }
 
+/*
+ * Routes live in the URL hash so refresh and the back button work:
+ *   #/                    dashboard
+ *   #/resumes             resumes
+ *   #/new  #/new/{id}     start an interview (optionally with a resume picked)
+ *   #/interviews/{id}     analysis → interview → results
+ */
+type Route =
+  | { page: 'dashboard' }
+  | { page: 'resumes' }
+  | { page: 'new'; resumeId?: string }
+  | { page: 'interview'; id: string }
+
+function parse(hash: string): Route {
+  const interview = hash.match(/^#\/interviews\/([\w-]+)$/)
+  if (interview) return { page: 'interview', id: interview[1] }
+  const start = hash.match(/^#\/new(?:\/([\w-]+))?$/)
+  if (start) return { page: 'new', resumeId: start[1] }
+  if (hash === '#/resumes') return { page: 'resumes' }
+  return { page: 'dashboard' }
+}
+
 export default function App() {
-  // The interview is in the URL (#/interviews/{id}), so that refresh and the back button work.
   const hash = useSyncExternalStore(subscribeToHash, () => window.location.hash)
-  const interviewId = hash.match(/^#\/interviews\/([\w-]+)$/)?.[1]
+  const route = parse(hash)
   // undefined while the session is being restored, null when signed out
   const [user, setUser] = useState<User | null | undefined>(undefined)
   const [error, setError] = useState<string | null>(null)
@@ -41,7 +63,7 @@ export default function App() {
     return () => controller.abort()
   }, [])
 
-  async function signIn(idToken: string | undefined) {
+  async function signInWithGoogle(idToken: string | undefined) {
     setError(null)
     try {
       const response = await fetch('/api/auth/google', {
@@ -52,7 +74,7 @@ export default function App() {
       if (!response.ok) throw new Error(`HTTP ${response.status}`)
       setUser(await response.json())
     } catch (e) {
-      setError(`Sign-in failed (${(e as Error).message})`)
+      setError(`Google sign-in failed (${(e as Error).message})`)
     }
   }
 
@@ -61,7 +83,7 @@ export default function App() {
     try {
       const response = await fetch('/api/auth/logout', { method: 'POST' })
       if (!response.ok) throw new Error(`HTTP ${response.status}`)
-      googleLogout() // stops Google from automatically selecting this account next time
+      if (clientId) googleLogout() // stops Google from automatically selecting this account next time
       window.location.hash = ''
       setUser(null)
     } catch (e) {
@@ -71,55 +93,56 @@ export default function App() {
 
   function onSessionExpired() {
     setUser(null)
-    setError('Your session has expired. Please sign in again.')
+    setError('Your session has expired. Please log in again.')
   }
 
-  if (user) {
+  if (user === undefined) {
     return (
-      <main className="flex min-h-screen flex-col items-center gap-8 bg-slate-50 p-6 text-slate-900">
-        <header className="flex w-full max-w-2xl items-center gap-4">
-          {user.pictureUrl && (
-            <img src={user.pictureUrl} alt="" referrerPolicy="no-referrer" className="size-12 rounded-full" />
-          )}
-          <h1 className="min-w-0 flex-1 truncate text-2xl font-semibold">Welcome, {user.name}</h1>
-          <button
-            type="button"
-            onClick={signOut}
-            className="cursor-pointer rounded-md border border-slate-300 bg-white px-4 py-2 hover:bg-slate-100"
-          >
-            Log out
-          </button>
-        </header>
-        {error && <p className="text-red-700">{error}</p>}
-        {interviewId ? (
-          <InterviewPage key={interviewId} id={interviewId} onSessionExpired={onSessionExpired} />
-        ) : (
-          <>
-            <MyResumes onSessionExpired={onSessionExpired} />
-            <MyInterviews onSessionExpired={onSessionExpired} />
-          </>
-        )}
-      </main>
+      <div role="status" className="flex min-h-screen flex-col items-center justify-center gap-5 bg-canvas">
+        <LogoMark size={44} />
+        <Spinner />
+        <span className="sr-only">Loading</span>
+      </div>
+    )
+  }
+
+  if (user === null) {
+    const page = (
+      <LoginPage
+        key={error ?? ''}
+        googleEnabled={Boolean(clientId)}
+        onSignedIn={setUser}
+        onGoogleToken={signInWithGoogle}
+        initialError={error}
+      />
+    )
+    return clientId ? <GoogleOAuthProvider clientId={clientId}>{page}</GoogleOAuthProvider> : page
+  }
+
+  if (route.page === 'interview') {
+    return (
+      <InterviewPage
+        key={route.id}
+        id={route.id}
+        user={user}
+        onSignOut={signOut}
+        onSessionExpired={onSessionExpired}
+      />
     )
   }
 
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center gap-6 bg-slate-50 text-slate-900">
-      <h1 className="text-3xl font-semibold">AI Mock Interview</h1>
-      {user === undefined && <p className="text-slate-500">Loading…</p>}
-      {user === null && !clientId && (
-        <p className="text-red-700">VITE_GOOGLE_CLIENT_ID is not set in frontend/.env.local (see README)</p>
+    <AppShell user={user} section={route.page === 'resumes' ? 'resumes' : route.page === 'dashboard' ? 'dashboard' : null} onSignOut={signOut}>
+      {error && (
+        <div className="mb-8">
+          <Alert>{error}</Alert>
+        </div>
       )}
-      {user === null && clientId && (
-        <GoogleOAuthProvider clientId={clientId}>
-          <GoogleLogin
-            onSuccess={({ credential }) => signIn(credential)}
-            onError={() => setError('Google sign-in failed')}
-          />
-        </GoogleOAuthProvider>
+      {route.page === 'dashboard' && <Dashboard user={user} onSessionExpired={onSessionExpired} />}
+      {route.page === 'resumes' && <ResumesPage onSessionExpired={onSessionExpired} />}
+      {route.page === 'new' && (
+        <NewInterview key={route.resumeId ?? ''} initialResumeId={route.resumeId} onSessionExpired={onSessionExpired} />
       )}
-      {error && <p className="text-red-700">{error}</p>}
-      <SystemHealth />
-    </main>
+    </AppShell>
   )
 }
