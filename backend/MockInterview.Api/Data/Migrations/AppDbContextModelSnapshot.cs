@@ -66,6 +66,52 @@ namespace MockInterview.Api.Data.Migrations
                     b.ToTable("Answers");
                 });
 
+            modelBuilder.Entity("MockInterview.Api.Data.BackupCode", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("CodeHash")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("BackupCodes");
+                });
+
+            modelBuilder.Entity("MockInterview.Api.Data.EmailCode", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Purpose")
+                        .HasColumnType("text");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("CodeHash")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("SentAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("UserId", "Purpose");
+
+                    b.ToTable("EmailCodes");
+                });
+
             modelBuilder.Entity("MockInterview.Api.Data.Interview", b =>
                 {
                     b.Property<Guid>("Id")
@@ -185,7 +231,6 @@ namespace MockInterview.Api.Data.Migrations
                         .HasColumnType("text");
 
                     b.Property<string>("GoogleSubjectId")
-                        .IsRequired()
                         .HasColumnType("text");
 
                     b.Property<DateTime>("LastLoginAt")
@@ -195,10 +240,19 @@ namespace MockInterview.Api.Data.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<string>("PasswordHash")
+                        .HasColumnType("text");
+
                     b.Property<string>("PictureUrl")
                         .HasColumnType("text");
 
+                    b.Property<bool>("TwoFactorEnabled")
+                        .HasColumnType("boolean");
+
                     b.HasKey("Id");
+
+                    b.HasIndex("Email")
+                        .IsUnique();
 
                     b.HasIndex("GoogleSubjectId")
                         .IsUnique();
@@ -215,6 +269,24 @@ namespace MockInterview.Api.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("Question");
+                });
+
+            modelBuilder.Entity("MockInterview.Api.Data.BackupCode", b =>
+                {
+                    b.HasOne("MockInterview.Api.Data.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("MockInterview.Api.Data.EmailCode", b =>
+                {
+                    b.HasOne("MockInterview.Api.Data.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("MockInterview.Api.Data.Interview", b =>

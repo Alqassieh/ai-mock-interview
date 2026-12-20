@@ -15,5 +15,12 @@ services:
       timeout: 5s
       retries: 15
 
+  # Catches all email sent in development. Read it at http://localhost:8025.
+  mailpit:
+    image: axllent/mailpit:v1.35
+    ports:
+      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:8025:8025"
+
 volumes:
   postgres_data:

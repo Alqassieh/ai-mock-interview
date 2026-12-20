@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.EntityFrameworkCore;
 using MockInterview.Api.Auth;
 using MockInterview.Api.Data;
+using MockInterview.Api.Email;
 using MockInterview.Api.Interviews;
 using MockInterview.Api.Llm;
 using MockInterview.Api.Resumes;
@@ -25,28 +26,23 @@ if (googleClientId?.EndsWith(".apps.googleusercontent.com") != true)
 
 builder.Services.AddSingleton<IGoogleTokenVerifier>(new GoogleTokenVerifier(googleClientId));
 
+builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
-    .AddCookie(options =>
+    .AddCookie(options => ConfigureCookie(options, "session", TimeSpan.FromDays(7)))
+    .AddCookie(TwoFactorEndpoints.PendingScheme, options =>
     {
-        options.Cookie.Name = "session";
-        options.Cookie.HttpOnly = true;
-        options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
-        options.Cookie.SameSite = SameSiteMode.Strict;
-        options.ExpireTimeSpan = TimeSpan.FromDays(7);
-
-        // This is an API: answer with a status code instead of redirecting to a login page.
-        options.Events.OnRedirectToLogin = context =>
-        {
-            context.Response.StatusCode = StatusCodes.Status401Unauthorized;
-            return Task.CompletedTask;
-        };
-        options.Events.OnRedirectToAccessDenied = context =>
-        {
-            context.Response.StatusCode = StatusCodes.Status403Forbidden;
-            return Task.CompletedTask;
-        };
+        ConfigureCookie(options, "2fa_pending", TimeSpan.FromMinutes(10));
+        options.SlidingExpiration = false;
     });
 builder.Services.AddAuthorization();
+builder.Services.AddAuthRateLimit();
+builder.Services.AddScoped<TwoFactorService>();
+
+builder.Services.AddOptions<EmailOptions>().BindConfiguration("Email")
+    .Validate(options => options.Host != "" && options.Port > 0 && options.From != "",
+        "Email:Host, Email:Port and Email:From are required (see README).")
+    .ValidateOnStart();
+builder.Services.AddSingleton<IEmailSender, SmtpEmailSender>();
 
 builder.Services.AddHttpClient<ILlmClient, GeminiClient>(client => client.Timeout = TimeSpan.FromSeconds(90))
     .RedactLoggedHeaders([GeminiClient.ApiKeyHeader]);
@@ -75,6 +71,7 @@ builder.Services.AddCors(options => options.AddDefaultPolicy(policy =>
 var app = builder.Build();
 
 app.UseCors();
+app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 
@@ -85,10 +82,32 @@ app.MapGet("/api/health", async (AppDbContext db, CancellationToken cancellation
             statusCode: StatusCodes.Status503ServiceUnavailable));
 
 app.MapAuthEndpoints();
+app.MapTwoFactorEndpoints();
 app.MapResumeEndpoints();
 app.MapInterviewEndpoints();
 app.MapInterviewSessionEndpoints();
 
 app.Run();
+
+static void ConfigureCookie(CookieAuthenticationOptions options, string name, TimeSpan lifetime)
+{
+    options.Cookie.Name = name;
+    options.Cookie.HttpOnly = true;
+    options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
+    options.Cookie.SameSite = SameSiteMode.Strict;
+    options.ExpireTimeSpan = lifetime;
+
+    // This is an API: answer with a status code instead of redirecting to a login page.
+    options.Events.OnRedirectToLogin = context =>
+    {
+        context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+        return Task.CompletedTask;
+    };
+    options.Events.OnRedirectToAccessDenied = context =>
+    {
+        context.Response.StatusCode = StatusCodes.Status403Forbidden;
+        return Task.CompletedTask;
+    };
+}
 
 public record HealthResponse(string Status, string Db);

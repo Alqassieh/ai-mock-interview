@@ -1,6 +1,6 @@
 # AI Mock Interview
 
-AI Mock Interview is a web app for practising job interviews with an AI interviewer. It is built with an ASP.NET Core Web API (.NET 10), a React + TypeScript frontend, and PostgreSQL. So far it has Google sign-in with a cookie session, resume upload with text extraction, and timed mock interviews: the AI analyzes the resume for a job title, asks 10 matching questions, and evaluates the answers.
+AI Mock Interview is a web app for practising job interviews with an AI interviewer. It is built with an ASP.NET Core Web API (.NET 10), a React + TypeScript frontend, and PostgreSQL. So far it has sign-in with Google or email and password, optional two-step verification by email, resume upload with text extraction, and timed mock interviews: the AI analyzes the resume for a job title, asks 10 matching questions, and evaluates the answers.
 
 ## Google Cloud setup
 
@@ -51,7 +51,7 @@ Commands use bash and start from the repository root.
    cp .env.example .env
    ```
 
-2. **Start Postgres:**
+2. **Start Postgres and Mailpit** (which catches the emails the app sends):
 
    ```bash
    docker compose up -d --wait
@@ -88,6 +88,12 @@ Restart the API after changing user secrets, and Vite after changing `.env.local
 
 The Vite dev server proxies `/api` to the API, so the browser makes no cross-origin requests in development.
 
+### Reading emails
+
+In development nothing is really emailed: Mailpit catches every message. Read them at http://localhost:8025 (in Codespaces, open the forwarded URL for port 8025).
+
+To use a real mail server, set `Email:Host`, `Email:Port` and `Email:From`. They are only set in `appsettings.Development.json`, and the API doesn't start without them. SMTP logins (user name and password) are not supported yet.
+
 ### Using user secrets for the connection string
 
 To avoid loading `.env` in every terminal, store the connection string once with user secrets:
@@ -99,7 +105,7 @@ dotnet user-secrets set "ConnectionStrings:Default" "Host=localhost;Port=5432;Da
 
 ### Tests
 
-The tests use the real database, so Postgres must be running with migrations applied, and the connection string set (through `.env` or user secrets). They don't need a Google client ID or a Gemini API key, and never call the real AI service:
+The tests don't send email, but use the real database, so Postgres must be running with migrations applied, and the connection string set (through `.env` or user secrets). They don't need a Google client ID or a Gemini API key, and never call the real AI service:
 
 ```bash
 set -a; source .env; set +a
@@ -122,13 +128,25 @@ dotnet ef migrations add <Name> --project MockInterview.Api --output-dir Data/Mi
 
 ## Authentication
 
-The frontend gets an ID token from Google and posts it to the API, which verifies it and sets a session cookie (`HttpOnly`, `Secure`, `SameSite=Strict`, 7 days). Nothing is stored in `localStorage`.
+Users sign in with Google or with an email address and password. Either way the API sets a session cookie (`HttpOnly`, `Secure`, `SameSite=Strict`, 7 days). Nothing is stored in `localStorage`.
 
 | Endpoint | Result |
 | --- | --- |
-| `POST /api/auth/google` | Signs in with `{ "idToken": "..." }`; returns the user, or 401 if the token is invalid |
+| `POST /api/auth/register` | Creates an account from `{ name, email, password }` and signs in; 409 if the email is taken |
+| `POST /api/auth/login` | Signs in with `{ email, password }`; with two-step verification on, emails a code and returns `{ twoFactorRequired, maskedEmail }` instead |
+| `POST /api/auth/google` | Signs in with `{ idToken }`; 401 if the token is invalid |
 | `GET /api/auth/me` | The current user, or 401 |
 | `POST /api/auth/logout` | Ends the session; 204 |
+| `POST /api/auth/2fa/verify` | Finishes signing in with `{ code }` or `{ backupCode }`; 401 if wrong, 410 if the sign-in expired |
+| `POST /api/auth/2fa/resend` | Emails a new code, at most once a minute; 204 |
+| `POST /api/auth/2fa/email/start` | Emails a code to turn two-step verification on; 204 |
+| `POST /api/auth/2fa/email/confirm` | Turns it on with `{ code }` and returns 10 backup codes, shown only this once |
+| `POST /api/auth/2fa/disable` | Turns it off with `{ password }`; 204 |
+
+- Passwords, emailed codes and backup codes are stored only as Argon2id hashes.
+- Emailed codes expire after 10 minutes, work once, and stop working after 5 tries.
+- `register`, `login`, `2fa/verify`, `2fa/email/start` and `2fa/disable` each allow 5 requests per minute per IP address. Behind a reverse proxy (including the Vite dev server) everyone shares the proxy's address, so a deployment needs ASP.NET Core's forwarded headers middleware.
+- Signing in with Google links to an existing account with the same email if Google has verified that email. Google sign-in doesn't ask for an emailed code.
 
 Safari does not accept `Secure` cookies on `http://localhost`, so use Chrome, Edge or Firefox there.
 
@@ -185,8 +203,9 @@ Resume text, job title, analysis and answers are untrusted. Keep them inside the
 │   ├── MockInterview.slnx          # Solution
 │   ├── dotnet-tools.json           # Pins the dotnet-ef CLI
 │   ├── MockInterview.Api/          # Web API
-│   │   ├── Program.cs              # Configuration, session cookie, CORS and health endpoint
-│   │   ├── Auth/                   # Google token verification and auth endpoints
+│   │   ├── Program.cs              # Configuration, cookies, CORS and health endpoint
+│   │   ├── Auth/                   # Sign-in, two-step verification, hashing and rate limit
+│   │   ├── Email/                  # IEmailSender, SMTP and the code email
 │   │   ├── Interviews/             # Interview endpoints, AI output validation and background evaluation
 │   │   ├── Llm/                    # ILlmClient, the Gemini client and prompt loading
 │   │   ├── Prompts/                # Prompts and output schemas
@@ -196,6 +215,6 @@ Resume text, job title, analysis and answers are untrusted. Keep them inside the
 ├── frontend/
 │   ├── src/                        # React app
 │   └── vite.config.ts              # Vite, Tailwind and the /api proxy
-├── docker-compose.yml              # Postgres
+├── docker-compose.yml              # Postgres and Mailpit
 └── .env.example                    # Template for .env
 ```

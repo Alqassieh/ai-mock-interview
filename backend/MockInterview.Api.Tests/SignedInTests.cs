@@ -41,7 +41,7 @@ public abstract class SignedInTests : IClassFixture<ApiFactory>, IAsyncLifetime
     public async Task DisposeAsync()
     {
         await WithDb(db => db.Users
-            .Where(user => user.GoogleSubjectId.StartsWith(_subjectPrefix)).ExecuteDeleteAsync());
+            .Where(user => user.GoogleSubjectId!.StartsWith(_subjectPrefix)).ExecuteDeleteAsync());
         await _app.DisposeAsync();
     }
 
