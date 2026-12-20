@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { HttpError, messageOf, request } from './api.ts'
 import type { InterviewStatus } from './InterviewPage.tsx'
+import { ChartCard, ScoreTrend, TypeBars, tableClass, type TrendPoint, type TypeAverage } from './Charts.tsx'
 import { PageHeader } from './Layout.tsx'
 import { Alert, EmptyState, Icon, ScoreBadge, Skeleton, type User } from './ui.tsx'
 import { btn } from './styles.ts'
@@ -33,6 +34,7 @@ export default function Dashboard({ user, onSessionExpired }: { user: User; onSe
   const [interviews, setInterviews] = useState<InterviewListItem[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [attempt, setAttempt] = useState(0)
+  const [byType, setByType] = useState<TypeAverage[] | null>(null)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -47,6 +49,39 @@ export default function Dashboard({ user, onSessionExpired }: { user: User; onSe
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- reload only on retry
   }, [attempt])
 
+  // Average score per question type, from the most recent completed interviews.
+  useEffect(() => {
+    if (!interviews) return
+    const recent = interviews.filter((i) => i.status === 'completed').slice(0, 10)
+    if (recent.length === 0) return
+    const controller = new AbortController()
+    Promise.all(
+      recent.map((i) =>
+        request(`/api/interviews/${i.id}/results`, { signal: controller.signal })
+          .then((r) => r.json() as Promise<{ questions: { type: string; score: number }[] }>)
+          .catch(() => ({ questions: [] })),
+      ),
+    ).then((all) => {
+      if (controller.signal.aborted) return
+      const sums = new Map<string, { total: number; count: number }>()
+      for (const { questions } of all) {
+        for (const q of questions) {
+          const key = q.type.toLowerCase()
+          const s = sums.get(key) ?? { total: 0, count: 0 }
+          s.total += q.score
+          s.count += 1
+          sums.set(key, s)
+        }
+      }
+      setByType(
+        [...sums.entries()]
+          .map(([type, s]) => ({ type, average: round1(s.total / s.count), count: s.count }))
+          .sort((a, b) => b.count - a.count),
+      )
+    })
+    return () => controller.abort()
+  }, [interviews])
+
   const scores = (interviews ?? []).flatMap((i) => (i.status === 'completed' && i.overallScore !== null ? [i.overallScore] : []))
   const stats = [
     { label: 'Interviews completed', value: scores.length },
@@ -54,7 +89,16 @@ export default function Dashboard({ user, onSessionExpired }: { user: User; onSe
     { label: 'Best score', value: scores.length ? Math.max(...scores) : '–' },
     { label: 'In progress', value: (interviews ?? []).filter((i) => i.status === 'inProgress' || i.status === 'ready').length },
   ]
+  // No completed interviews means nothing to fetch: show an empty breakdown.
+  const typeData = scores.length === 0 ? [] : byType
   const firstName = user.name.trim().split(/\s+/)[0]
+  const trend: TrendPoint[] = (interviews ?? [])
+    .flatMap((i) =>
+      i.status === 'completed' && i.overallScore !== null
+        ? [{ id: i.id, title: i.jobTitle, date: new Date(i.createdAt), score: i.overallScore }]
+        : [],
+    )
+    .sort((a, b) => a.date.getTime() - b.date.getTime())
 
   return (
     <>
@@ -84,6 +128,66 @@ export default function Dashboard({ user, onSessionExpired }: { user: User; onSe
           </div>
         ))}
       </section>
+
+      {interviews && trend.length > 0 && (
+        <section className="mt-14">
+          <h2 className="mb-4 text-xl font-bold tracking-[-0.02em]">Your progress</h2>
+          <div className="grid gap-5 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
+            <ChartCard
+              title="Score over time"
+              subtitle={trend.length > 1 ? 'Overall score of each completed interview, out of 10' : 'Finish another interview to see your trend'}
+              table={
+                <table className={tableClass}>
+                  <thead>
+                    <tr><th>Date</th><th>Role</th><th className="text-right">Score</th></tr>
+                  </thead>
+                  <tbody>
+                    {[...trend].reverse().map((p) => (
+                      <tr key={p.id}>
+                        <td className="text-muted">{dateFormat.format(p.date)}</td>
+                        <td className="max-w-48 truncate font-medium">{p.title}</td>
+                        <td className="text-right font-bold tabular-nums">{p.score}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              }
+            >
+              <ScoreTrend points={trend} />
+            </ChartCard>
+            <ChartCard
+              title="By question type"
+              subtitle="Average score across your recent interviews"
+              table={
+                <table className={tableClass}>
+                  <thead>
+                    <tr><th>Type</th><th className="text-right">Average</th><th className="text-right">Questions</th></tr>
+                  </thead>
+                  <tbody>
+                    {(typeData ?? []).map((d) => (
+                      <tr key={d.type}>
+                        <td className="font-medium capitalize">{d.type}</td>
+                        <td className="text-right font-bold tabular-nums">{d.average}</td>
+                        <td className="text-right text-muted tabular-nums">{d.count}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              }
+            >
+              {typeData === null ? (
+                <div className="flex flex-col gap-4">
+                  {[0, 1, 2].map((i) => <Skeleton key={i} className="h-9" />)}
+                </div>
+              ) : typeData.length === 0 ? (
+                <p className="text-sm text-muted">No question scores yet.</p>
+              ) : (
+                <TypeBars data={typeData} />
+              )}
+            </ChartCard>
+          </div>
+        </section>
+      )}
 
       <section className="mt-16">
         <h2 className="mb-4 text-xl font-bold tracking-[-0.02em]">Your interviews</h2>
