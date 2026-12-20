@@ -30,12 +30,12 @@ export function AppShell({
   return (
     <div className="min-h-screen bg-white">
       <header className="border-b border-line">
-        <div className="mx-auto flex h-16 max-w-[1100px] items-center justify-between gap-6 px-6 sm:px-8">
-          <div className="flex items-center gap-6 sm:gap-10">
+        <div className="mx-auto flex h-16 max-w-[1100px] items-center justify-between gap-4 px-5 sm:gap-6 sm:px-8">
+          <div className="flex items-center gap-5 sm:gap-10">
             <a href="#/" aria-label="ClickView, dashboard">
               <Logo compact />
             </a>
-            <nav className="flex gap-5 sm:gap-7">
+            <nav className="flex gap-4 whitespace-nowrap sm:gap-7">
               {link('dashboard', '#/', 'Dashboard')}
               {link('jobs', '#/jobs', 'Find jobs')}
               {link('resumes', '#/resumes', 'Resumes')}
@@ -76,14 +76,14 @@ export function FocusShell({
 }) {
   return (
     <div className="flex min-h-screen flex-col bg-white md:flex-row">
-      <aside className="flex shrink-0 flex-col gap-7 border-b border-line bg-[#FCFCFD] px-5 py-6 md:w-[232px] md:border-r md:border-b-0">
-        <a href="#/" aria-label="ClickView, dashboard" className="self-start">
+      <aside className="flex shrink-0 flex-col gap-4 border-b border-line bg-[#FCFCFD] px-5 py-4 md:w-[232px] md:gap-7 md:border-r md:border-b-0 md:py-6">
+        <a href="#/" aria-label="ClickView, dashboard" className="hidden self-start md:block">
           <Logo size={26} />
         </a>
         {sidebar}
       </aside>
       <section className="flex min-w-0 flex-1 flex-col">
-        <div className="flex h-16 items-center justify-between gap-4 border-b border-line px-6 sm:px-10">
+        <div className="flex h-14 items-center justify-between gap-4 border-b border-line px-5 sm:px-10 md:h-16">
           <div className="flex min-w-0 items-center gap-3">{topLeft}</div>
           {topRight}
         </div>
@@ -92,7 +92,7 @@ export function FocusShell({
             <div className="h-1 bg-brand transition-[width] duration-500" style={{ width: `${progress * 100}%` }} />
           </div>
         )}
-        <div className="flex flex-1 justify-center px-6 pt-10 pb-16 sm:px-10 sm:pt-12">
+        <div className="flex flex-1 justify-center px-5 pt-6 pb-16 sm:px-10 sm:pt-12">
           <div className="w-full max-w-[760px]">{children}</div>
         </div>
       </section>
@@ -101,7 +101,7 @@ export function FocusShell({
 }
 
 export function SidebarLabel({ children }: { children: ReactNode }) {
-  return <p className="mb-3 text-[13px] font-semibold text-subtle">{children}</p>
+  return <p className="mb-3 hidden text-[13px] font-semibold text-subtle md:block">{children}</p>
 }
 
 const analyzingSteps = ['Reading your resume…', 'Matching it to the role…', 'Finding keywords and gaps…', 'Planning your interview…']

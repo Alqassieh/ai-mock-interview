@@ -136,7 +136,7 @@ export default function QuestionView({ interview, user, onStatus, onSessionExpir
     <>
       <div>
         <SidebarLabel>Questions</SidebarLabel>
-        <ol className="grid grid-cols-5 gap-2 md:grid-cols-4">
+        <ol className="grid grid-cols-10 gap-1 md:grid-cols-4 md:gap-2">
           {Array.from({ length: count }, (_, i) => {
             const n = i + 1
             const state = n < current ? 'answered' : n === current ? 'current' : 'locked'
@@ -145,7 +145,7 @@ export default function QuestionView({ interview, user, onStatus, onSessionExpir
                 key={n}
                 aria-current={state === 'current' ? 'step' : undefined}
                 aria-label={`Question ${n}, ${state}`}
-                className={`flex h-10 items-center justify-center rounded-[10px] border text-sm font-semibold ${
+                className={`flex h-7 items-center justify-center rounded-md border text-xs font-semibold md:h-10 md:rounded-[10px] md:text-sm ${
                   state === 'current'
                     ? 'border-brand bg-brand text-white'
                     : state === 'answered'
@@ -158,16 +158,18 @@ export default function QuestionView({ interview, user, onStatus, onSessionExpir
             )
           })}
         </ol>
-        <ul className="mt-4 flex flex-col gap-2 text-xs text-muted">
+        <ul className="mt-4 hidden flex-col gap-2 text-xs text-muted md:flex">
           <li className="flex items-center gap-2"><span className="size-2.5 rounded-[3px] border border-brand-line bg-brand-soft" />Answered</li>
           <li className="flex items-center gap-2"><span className="size-2.5 rounded-[3px] bg-brand" />Current</li>
           <li className="flex items-center gap-2"><span className="size-2.5 rounded-[3px] border border-line bg-white" />Locked</li>
         </ul>
       </div>
-      <button type="button" onClick={leave} className={`${btn.secondary} mt-auto h-10 w-full text-sm`}>
-        <Icon name="logout" className="size-4" />
-        Leave interview
-      </button>
+      <div className="mt-auto hidden md:block">
+        <button type="button" onClick={leave} className={`${btn.secondary} h-10 w-full text-sm`}>
+          <Icon name="logout" className="size-4" />
+          Leave interview
+        </button>
+      </div>
     </>
   )
 
@@ -180,7 +182,16 @@ export default function QuestionView({ interview, user, onStatus, onSessionExpir
           {interview.job && <span className="font-normal text-muted"> · {interview.job.company}</span>}
         </span>
       }
-      topRight={<Avatar user={user} size={32} />}
+      topRight={
+        <>
+          <button type="button" onClick={leave} className={`${btn.ghost} md:hidden`}>
+            Leave
+          </button>
+          <span className="hidden md:block">
+            <Avatar user={user} size={32} />
+          </span>
+        </>
+      }
       progress={(current - 1) / count}
     >
       {!question && !error && (

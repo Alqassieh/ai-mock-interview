@@ -66,8 +66,13 @@ export default function JobPage({
   useEffect(() => {
     if (!resumes) return
     const controller = new AbortController()
-    const q = resumeId ? `?resumeId=${resumeId}` : ''
-    request(`/api/jobs/${id}${q}`, { signal: controller.signal })
+    // Same inputs as the list, so the job shows the same fit score it had there.
+    const search = loadSearch()
+    const params = new URLSearchParams()
+    if (resumeId) params.set('resumeId', resumeId)
+    if (search.title) params.set('title', search.title)
+    if (search.needsSponsorship) params.set('needsSponsorship', 'true')
+    request(`/api/jobs/${id}?${params}`, { signal: controller.signal })
       .then(async (r) => setJob(await r.json()))
       .catch((e) => {
         if (!controller.signal.aborted) handleError(e)

@@ -53,7 +53,12 @@ function JobCard({ job, resumeId }: { job: JobMatch; resumeId: string }) {
       >
         <CompanyMark name={job.company} />
         <div className="min-w-0 flex-1">
-          <p className="text-[13px] font-semibold text-subtle">{job.company}</p>
+          <div className="flex items-center justify-between gap-3">
+            <p className="text-[13px] font-semibold text-subtle">{job.company}</p>
+            <span className={`rounded-full px-2.5 py-0.5 text-xs font-bold sm:hidden ${fitTone(job.fitScore).bg} ${fitTone(job.fitScore).text}`}>
+              {job.fitScore} fit
+            </span>
+          </div>
           <h3 className="mt-0.5 text-[17px] leading-snug font-bold tracking-[-0.01em]">{job.title}</h3>
           <p className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-muted">
             <span className="inline-flex items-center gap-1">

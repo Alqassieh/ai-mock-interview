@@ -103,7 +103,7 @@ export default function NewInterview({
             />
           )}
           {resumes && resumes.length > 0 && (
-            <fieldset className="flex flex-col gap-2.5">
+            <fieldset className="flex min-w-0 flex-col gap-2.5">
               <legend className="sr-only">Resume</legend>
               {resumes.map((r) => (
                 <label

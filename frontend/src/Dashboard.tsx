@@ -29,7 +29,7 @@ function round1(n: number) {
   return Math.round(n * 10) / 10
 }
 
-const columns = 'grid grid-cols-[minmax(0,1fr)_140px_150px_64px_20px] items-center gap-4'
+const columns = 'grid grid-cols-[minmax(0,1fr)_56px_20px] items-center gap-3 sm:grid-cols-[minmax(0,1fr)_140px_150px_64px_20px] sm:gap-4'
 
 export default function Dashboard({ user, onSessionExpired }: { user: User; onSessionExpired: () => void }) {
   const [interviews, setInterviews] = useState<InterviewListItem[] | null>(null)
@@ -217,11 +217,11 @@ export default function Dashboard({ user, onSessionExpired }: { user: User; onSe
 
         {interviews && interviews.length > 0 && (
           <div className="overflow-x-auto rounded-2xl border border-line">
-            <div className="min-w-[620px]">
+            <div>
               <div className={`${columns} border-b border-line bg-canvas px-5 py-3 text-[13px] font-medium text-muted`}>
                 <span>Role</span>
-                <span>Date</span>
-                <span>Status</span>
+                <span className="hidden sm:block">Date</span>
+                <span className="hidden sm:block">Status</span>
                 <span className="text-right">Score</span>
                 <span />
               </div>
@@ -233,10 +233,17 @@ export default function Dashboard({ user, onSessionExpired }: { user: User; onSe
                       <a href={`#/interviews/${interview.id}`} className={`${columns} px-5 py-4 hover:bg-canvas`}>
                         <span className="flex min-w-0 flex-col">
                           <span className="truncate text-[15px] font-semibold">{interview.jobTitle}</span>
-                          {interview.job && <span className="truncate text-[13px] text-muted">{interview.job.company}</span>}
+                          <span className="truncate text-[13px] text-muted">
+                            {interview.job?.company}
+                            {/* On phones the date and status columns are hidden, so they go here. */}
+                            <span className="sm:hidden">
+                              {interview.job ? ' · ' : ''}
+                              {dateFormat.format(new Date(interview.createdAt))} · <span className={s.text}>{s.label}</span>
+                            </span>
+                          </span>
                         </span>
-                        <span className="text-sm text-muted">{dateFormat.format(new Date(interview.createdAt))}</span>
-                        <span className={`flex items-center gap-2 text-[13px] font-medium ${s.text}`}>
+                        <span className="hidden text-sm text-muted sm:block">{dateFormat.format(new Date(interview.createdAt))}</span>
+                        <span className={`hidden items-center gap-2 text-[13px] font-medium sm:flex ${s.text}`}>
                           <span className={`size-1.5 rounded-full ${s.dot}`} />
                           {s.label}
                         </span>

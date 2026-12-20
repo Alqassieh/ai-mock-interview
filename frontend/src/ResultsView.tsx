@@ -78,7 +78,7 @@ export default function ResultsView({ interview, user, onError }: Props) {
         type="button"
         onClick={() => go(0)}
         aria-current={selected === 0 ? 'page' : undefined}
-        className={`flex h-10 cursor-pointer items-center gap-2.5 rounded-[10px] border px-3.5 text-sm font-semibold transition-colors ${
+        className={`flex h-9 cursor-pointer items-center gap-2.5 self-start rounded-[10px] border px-3.5 text-sm font-semibold transition-colors md:h-10 md:self-stretch ${
           selected === 0 ? 'border-brand bg-brand text-white' : 'border-line bg-white text-ink hover:bg-canvas'
         }`}
       >
@@ -87,7 +87,7 @@ export default function ResultsView({ interview, user, onError }: Props) {
       </button>
       <div>
         <SidebarLabel>Questions</SidebarLabel>
-        <div className="grid grid-cols-5 gap-2 md:grid-cols-4">
+        <div className="grid grid-cols-10 gap-1 md:grid-cols-4 md:gap-2">
           {Array.from({ length: count }, (_, i) => {
             const n = i + 1
             const q = results?.questions[i]
@@ -101,7 +101,7 @@ export default function ResultsView({ interview, user, onError }: Props) {
                 onClick={() => go(n)}
                 aria-current={active ? 'page' : undefined}
                 aria-label={q ? `Question ${n}${q.isFollowUp ? ', follow-up' : ''}, score ${q.score} of 10` : `Question ${n}`}
-                className={`relative h-10 cursor-pointer rounded-[10px] border text-sm font-semibold transition-colors ${
+                className={`relative h-8 cursor-pointer rounded-md border text-xs font-semibold transition-colors md:h-10 md:rounded-[10px] md:text-sm ${
                   active ? 'border-brand bg-brand text-white' : t ? `${t.line} ${t.bg} ${t.text}` : 'border-line bg-white text-slate-400'
                 }`}
               >
@@ -113,7 +113,7 @@ export default function ResultsView({ interview, user, onError }: Props) {
             )
           })}
         </div>
-        <ul className="mt-4 flex flex-col gap-2 text-xs text-muted">
+        <ul className="mt-4 hidden flex-col gap-2 text-xs text-muted md:flex">
           <li className="flex items-center gap-2"><span className="size-2.5 rounded-[3px] border border-good-line bg-good-bg" />Strong (7–10)</li>
           <li className="flex items-center gap-2"><span className="size-2.5 rounded-[3px] border border-okay-line bg-okay-bg" />Okay (4–6)</li>
           <li className="flex items-center gap-2"><span className="size-2.5 rounded-[3px] border border-weak-line bg-weak-bg" />Weak (0–3)</li>
@@ -122,9 +122,11 @@ export default function ResultsView({ interview, user, onError }: Props) {
           )}
         </ul>
       </div>
-      <a href="#/" className={`${btn.secondary} mt-auto h-10 w-full text-sm`}>
-        Back to dashboard
-      </a>
+      <div className="mt-auto hidden md:block">
+        <a href="#/" className={`${btn.secondary} h-10 w-full text-sm`}>
+          Back to dashboard
+        </a>
+      </div>
     </>
   )
 
@@ -140,7 +142,16 @@ export default function ResultsView({ interview, user, onError }: Props) {
           <span className="rounded-full bg-good-bg px-2.5 py-0.5 text-xs font-semibold text-good">Completed</span>
         </>
       }
-      topRight={<Avatar user={user} size={32} />}
+      topRight={
+        <>
+          <a href="#/" className={`${btn.ghost} md:hidden`}>
+            Dashboard
+          </a>
+          <span className="hidden md:block">
+            <Avatar user={user} size={32} />
+          </span>
+        </>
+      }
     >
       {!results && (
         <div className="flex items-center gap-8">
