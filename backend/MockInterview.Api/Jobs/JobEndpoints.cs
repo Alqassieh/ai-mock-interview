@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using MockInterview.Api.Auth;
 using MockInterview.Api.Data;
@@ -8,6 +9,8 @@ using MockInterview.Api.Resumes;
 namespace MockInterview.Api.Jobs;
 
 public record ScanStatusResponse(bool Running, DateTime? LastScanAt, int JobCount);
+
+public record ImportJobRequest(string? Url);
 
 public record MatchesResponse(JobMatch[] Items, int Total, DateTime? LastScanAt);
 
@@ -33,6 +36,7 @@ public static class JobEndpoints
             .RemoveAllLoggers(); // a scan makes more than a thousand requests
         services.AddScoped<CompanySeeder>();
         services.AddScoped<JobStore>();
+        services.AddScoped<JobImporter>();
         services.AddScoped<FitReporter>();
         services.AddSingleton<JobScanner>();
         services.AddSingleton<JobScanTrigger>();
@@ -45,6 +49,7 @@ public static class JobEndpoints
         jobs.MapGet("/matches", GetMatches).RequireRateLimiting(JobRateLimits.Matches);
         jobs.MapGet("/{id:guid}", Get);
         jobs.MapPost("/{id:guid}/fit", GetFitReport).RequireRateLimiting(JobRateLimits.Fit);
+        jobs.MapPost("/import", Import).RequireRateLimiting(JobRateLimits.Import);
         jobs.MapGet("/scan-status", GetScanStatus);
         if (app.Environment.IsDevelopment())
         {
@@ -136,6 +141,41 @@ public static class JobEndpoints
             return ApiResults.Error(
                 "The AI returned an unusable result twice. Please try again.", StatusCodes.Status502BadGateway);
         }
+    }
+
+    private static async Task<IResult> Import(
+        ImportJobRequest request, ClaimsPrincipal principal, AppDbContext db, ResumeProfiles profiles,
+        JobImporter importer, ILogger<JobImporter> logger, CancellationToken cancellationToken, Guid? resumeId = null)
+    {
+        if (!JobLink.TryParse(request.Url, out var link))
+        {
+            return ApiResults.Error(
+                "Only Greenhouse, Lever and Ashby links are supported", StatusCodes.Status400BadRequest);
+        }
+
+        // Compared with the latest resume if the request doesn't name one.
+        var profile = await profiles.FindOwnAsync(principal.GetUserId(), resumeId);
+        if (profile is null && resumeId is not null)
+        {
+            return ResumeNotFound();
+        }
+
+        Guid? id;
+        try
+        {
+            id = await importer.ImportAsync(link, cancellationToken);
+        }
+        catch (Exception e) when (e is HttpRequestException or JsonException or OperationCanceledException
+            && !cancellationToken.IsCancellationRequested)
+        {
+            logger.LogWarning("Could not import from {Ats}/{Slug}: {Error}", link.Ats, link.Slug, e.Message);
+            return ApiResults.Error(
+                "The job board did not respond. Please try again.", StatusCodes.Status503ServiceUnavailable);
+        }
+
+        return id is null
+            ? ApiResults.Error("This posting was not found. It may have been closed.", StatusCodes.Status400BadRequest)
+            : Results.Ok(await FindDetailAsync(db, id.Value, profile, null, false, cancellationToken));
     }
 
     private static async Task<JobDetail?> FindDetailAsync(

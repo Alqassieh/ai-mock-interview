@@ -23,6 +23,47 @@ public class JobBoardClient(HttpClient http)
         return JobBoardParser.ParseBoard(ats, json);
     }
 
+    /// <summary>Gets a single posting, or null if it doesn't exist (anymore).</summary>
+    /// <exception cref="HttpRequestException">The job board can't be reached.</exception>
+    public async Task<JobPosting?> GetPostingAsync(
+        Ats ats, string slug, string externalId, CancellationToken cancellationToken)
+    {
+        var name = Uri.EscapeDataString(slug);
+        var id = Uri.EscapeDataString(externalId);
+        try
+        {
+            if (ats == Ats.Ashby)
+            {
+                // Has no API for a single posting.
+                return (await GetBoardAsync(ats, slug, cancellationToken))
+                    .FirstOrDefault(posting => posting.ExternalId.Equals(externalId, StringComparison.OrdinalIgnoreCase));
+            }
+
+            return JobBoardParser.ParsePosting(ats, await http.GetByteArrayAsync(
+                ats == Ats.Greenhouse
+                    ? $"https://boards-api.greenhouse.io/v1/boards/{name}/jobs/{id}"
+                    : $"https://api.lever.co/v0/postings/{name}/{id}?mode=json",
+                cancellationToken));
+        }
+        catch (HttpRequestException e) when (e.StatusCode == HttpStatusCode.NotFound)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>The company's real name, or null if the job board doesn't tell.</summary>
+    public async Task<string?> GetCompanyNameAsync(Ats ats, string slug, CancellationToken cancellationToken)
+    {
+        if (ats != Ats.Greenhouse)
+        {
+            return null;
+        }
+
+        var json = await http.GetByteArrayAsync(
+            $"https://boards-api.greenhouse.io/v1/boards/{Uri.EscapeDataString(slug)}", cancellationToken);
+        return JobBoardParser.ParseCompanyName(json);
+    }
+
     public static void Configure(HttpClient client)
     {
         client.Timeout = TimeSpan.FromSeconds(10); // includes reading the answer

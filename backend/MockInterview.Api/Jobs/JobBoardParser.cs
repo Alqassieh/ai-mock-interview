@@ -32,6 +32,9 @@ public static class JobBoardParser
         _ => throw new ArgumentOutOfRangeException(nameof(ats)),
     };
 
+    public static string? ParseCompanyName(ReadOnlySpan<byte> greenhouseBoard) =>
+        HtmlText.Clean(Read<GreenhouseCompany>(greenhouseBoard).Name ?? "") is { Length: > 0 } name ? name : null;
+
     private static T Read<T>(ReadOnlySpan<byte> json) =>
         JsonSerializer.Deserialize<T>(json, Options) ?? throw new JsonException("The answer is null.");
 
@@ -121,6 +124,8 @@ public static class JobBoardParser
     }
 
     private record GreenhouseBoard(GreenhouseJob?[]? Jobs);
+
+    private record GreenhouseCompany(string? Name);
 
     private record GreenhouseJob(
         long Id, string? Title, GreenhouseLocation? Location, string? Content,

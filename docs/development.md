@@ -119,13 +119,27 @@ Creating an interview makes two AI calls: one analyzes the resume for the job, t
 
 Status goes `ready → inProgress → evaluating → completed`, or `evaluationFailed` if the AI kept failing (it can be retried).
 
+For a job, the interview is planned from its description: 3 topics on the job's requirements, 2 connecting the resume to the job, 1 on a missing skill and 1 behavioral. The description is copied to the interview, so later changes to the posting don't matter.
+
+### Jobs
+
+A background service reads the public job boards (Greenhouse, Lever, Ashby) of the companies in `Data/Seed/companies.csv` once a day, at `Jobs:ScanHour` (UTC). If the API isn't running at that hour, the scan is skipped until the next day. In development, start one yourself: it takes about a minute.
+
+- It keeps US jobs posted in the last 7 days. The US filter is an allowlist: unclear locations are left out.
+- Jobs that weren't on their board for 14 days are deleted, unless an interview was made for them.
+- Sponsorship, minimum years, salary and skills are found with plain rules, not AI. See the classes in `Jobs/`; `JobRuleTests` has the examples. Descriptions are untrusted, so keep the patterns simple: nested repeats can hang a scan.
+- A resume's skills and years of experience are read once and saved. After changing `SkillCatalog` or `ResumeExperience`, empty the `ResumeProfiles` table and start a scan.
+- The fit score is title (30), skills (45), experience (15) and sponsorship (10). Sponsorship only lowers it for people who need it. Without a searched title, the rest is scaled up to 100.
+- The fit report is the only AI part. It is saved per resume and version of the posting.
+- Pasted links are never requested. Only the company and posting ID are taken from them, to call the job board's API.
+
 ### Prompts
 
 Each prompt in `backend/MockInterview.Api/Prompts` has three files: `.system.txt` (instructions), `.input.txt` (the data) and `.schema.json` (the output format). They're read on every request, so edits apply right away. Keep user data (resume, job title, answers) inside its `<...-{{boundary}}>` tags. The boundary is random per request, so the text can't close its own tag.
 
 ## API reference
 
-All endpoints except sign-in return 401 without a session. Another user's resume or interview returns 404.
+All endpoints except sign-in return 401 without a session. Per user and minute, matches are limited to 60 requests, and fit reports and imports to 10 each. Another user's resume or interview returns 404.
 
 | Endpoint | What it does |
 |---|---|
@@ -141,7 +155,13 @@ All endpoints except sign-in return 401 without a session. Another user's resume
 | `GET /api/resumes` | Your resumes, newest first |
 | `GET /api/resumes/{id}` | One resume with its text |
 | `DELETE /api/resumes/{id}` | Deletes a resume |
-| `POST /api/interviews` | Creates an interview from `{ resumeId, jobTitle }` |
+| `GET /api/jobs/matches` | Jobs ranked for a resume: `resumeId`, `title`, `postedWithinHours` (72), `needsSponsorship`, `level` (any, intern, junior, mid), `page` |
+| `GET /api/jobs/{id}?resumeId` | One job with its description |
+| `POST /api/jobs/{id}/fit?resumeId` | The AI's report on how the resume fits the job |
+| `POST /api/jobs/import` | Adds the job behind a Greenhouse, Lever or Ashby link: `{ url }` |
+| `GET /api/jobs/scan-status` | Whether a scan is running, when the last one finished and how many jobs there are |
+| `POST /api/jobs/scan` | Starts a scan (development only) |
+| `POST /api/interviews` | Creates an interview from `{ resumeId, jobTitle }`, `{ resumeId, jobId }` or `{ resumeId, jobTitle, jobDescription }` |
 | `GET /api/interviews` | Your interviews with status and score |
 | `GET /api/interviews/{id}` | Status and resume analysis |
 | `GET /api/interviews/{id}/current` | The current question and seconds left |
