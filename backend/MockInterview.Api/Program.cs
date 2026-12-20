@@ -53,6 +53,7 @@ builder.Services.AddOptions<InterviewOptions>().BindConfiguration("Interview")
     .Validate(options => options.SecondsPerQuestion > 0, "Interview:SecondsPerQuestion must be positive.")
     .ValidateOnStart();
 builder.Services.AddScoped<InterviewGenerator>();
+builder.Services.AddScoped<Interviewer>();
 builder.Services.AddScoped<InterviewEvaluator>();
 builder.Services.AddSingleton<EvaluationQueue>();
 builder.Services.AddHostedService<EvaluationWorker>();

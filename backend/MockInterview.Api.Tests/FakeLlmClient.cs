@@ -14,9 +14,11 @@ public class FakeLlmClient : ILlmClient
 
     public Func<string> Analysis { get; set; } = () => ValidAnalysis;
 
-    public Func<string> Questions { get; set; } = () => QuestionsJson();
+    public Func<string> Plan { get; set; } = () => PlanJson();
 
-    public Func<string> Evaluation { get; set; } = () => EvaluationJson();
+    public Func<string> Interviewer { get; set; } = () => NextTopicJson;
+
+    public Func<LlmRequest, string> Evaluation { get; set; } = ValidEvaluation;
 
     public Func<string> Summary { get; set; } = () => SummaryJson();
 
@@ -29,25 +31,41 @@ public class FakeLlmClient : ILlmClient
         summary = "You are a good fit for this job.",
     });
 
-    public static string QuestionsJson(int count = 10, string keyAnswer = KeyAnswer, string lastType = "resume") =>
+    public static string PlanJson(int count = 7, string keyAnswer = KeyAnswer, string lastType = "resume") =>
         JsonSerializer.Serialize(new
         {
-            questions = Enumerable.Range(1, count).Select(number => new
+            topics = Enumerable.Range(1, count).Select(number => new
             {
-                text = $"Question {number}?",
+                question = $"Question {number}?",
                 type = number == count ? lastType : number % 2 == 0 ? "technical" : "behavioral",
                 keyAnswer,
                 rubric = Rubric,
             }),
         });
 
-    public static string EvaluationJson(int score = 7) => JsonSerializer.Serialize(new
+    public const string NextTopicJson = """{"decision":"next_topic","reason":"The answer was complete."}""";
+
+    public static string FollowUpJson(
+        string text = "Follow-up?", string keyAnswer = KeyAnswer, string rubric = Rubric,
+        string decision = "follow_up", string reason = "The answer was vague.") =>
+        JsonSerializer.Serialize(new { decision, reason, followUp = new { text, keyAnswer, rubric } });
+
+    /// <param name="scores">One per question of the topic.</param>
+    public static string EvaluationJson(params int[] scores) => JsonSerializer.Serialize(new
     {
-        score,
-        strengths = new[] { "Clear structure" },
-        missing = new[] { "A concrete example" },
-        feedback = "You explained it well.",
+        evaluations = scores.Select(score => new
+        {
+            score,
+            strengths = new[] { "Clear structure" },
+            missing = new[] { "A concrete example" },
+            feedback = "You explained it well.",
+        }),
     });
+
+    public static string ValidEvaluation(LlmRequest request) =>
+        HasFollowUp(request) ? EvaluationJson(7, 7) : EvaluationJson(7);
+
+    public static bool HasFollowUp(LlmRequest evaluation) => !evaluation.Input.Contains("(none)");
 
     public static string SummaryJson(int overallScore = 7) => JsonSerializer.Serialize(new
     {
@@ -63,8 +81,9 @@ public class FakeLlmClient : ILlmClient
         return Task.FromResult(request.PromptName switch
         {
             "cv-analyzer" => Analysis(),
-            "question-generator" => Questions(),
-            "answer-evaluator" => Evaluation(),
+            "interview-planner" => Plan(),
+            "interviewer" => Interviewer(),
+            "answer-evaluator" => Evaluation(request),
             "interview-summary" => Summary(),
             _ => throw new ArgumentException($"Unknown prompt {request.PromptName}"),
         });

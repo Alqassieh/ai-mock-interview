@@ -6,8 +6,10 @@ using MockInterview.Api.Data;
 
 namespace MockInterview.Api.Interviews;
 
+// QuestionCount is the most questions this interview can still end up with.
 public record CurrentQuestionResponse(
-    int Order, int QuestionCount, string Text, string Type, int SecondsPerQuestion, double SecondsLeft);
+    int Order, int QuestionCount, string Text, string Type, bool IsFollowUp, int SecondsPerQuestion,
+    double SecondsLeft);
 
 public record SubmitAnswerRequest(int Order, string? Text);
 
@@ -33,7 +35,8 @@ public static class InterviewSessionEndpoints
     }
 
     private static async Task<IResult> GetCurrentQuestion(
-        Guid id, ClaimsPrincipal principal, AppDbContext db, IOptions<InterviewOptions> options)
+        Guid id, ClaimsPrincipal principal, AppDbContext db, EvaluationQueue queue,
+        IOptions<InterviewOptions> options)
     {
         await using var transaction = await db.Database.BeginTransactionAsync();
         var interview = await LockAsync(db, id, principal.GetUserId());
@@ -49,6 +52,17 @@ public static class InterviewSessionEndpoints
 
         var now = DateTime.UtcNow;
         var question = await FindCurrentAsync(db, id);
+        if (question is null)
+        {
+            // The last answer was saved, but the process stopped before the interview moved on.
+            interview.Status = InterviewStatus.Evaluating;
+            await db.SaveChangesAsync();
+            await transaction.CommitAsync();
+            queue.Enqueue(id);
+            return AllAnswered();
+        }
+
+        var progress = await GetProgressAsync(db, question);
         if (question.Answer is null)
         {
             // The clock starts now, and keeps running when the page is reloaded.
@@ -56,18 +70,27 @@ public static class InterviewSessionEndpoints
             interview.Status = InterviewStatus.InProgress;
             await db.SaveChangesAsync();
             await transaction.CommitAsync();
+
+            // Showing a new topic closes the previous one, so now it can be evaluated.
+            if (question.TopicIndex > 0 && !question.IsFollowUp)
+            {
+                queue.Enqueue(id);
+            }
         }
 
+        // Every topic from here on, including this one, can still get one follow-up.
+        var topicsOpen = progress.TopicsRemaining + (question.IsFollowUp ? 0 : 1);
+        var questionCount = question.Order + progress.TopicsRemaining + Math.Min(progress.FollowUpsLeft, topicsOpen);
         var limit = options.Value.SecondsPerQuestion;
         var secondsLeft = Math.Max(0, limit - (now - question.Answer.ServedAt).TotalSeconds);
         return Results.Ok(new CurrentQuestionResponse(
-            question.Order, InterviewGenerator.QuestionCount, question.Text, question.Type.ToApiName(),
+            question.Order, questionCount, question.Text, question.Type.ToApiName(), question.IsFollowUp,
             limit, secondsLeft));
     }
 
     private static async Task<IResult> SubmitAnswer(
         Guid id, SubmitAnswerRequest request, ClaimsPrincipal principal, AppDbContext db, EvaluationQueue queue,
-        IOptions<InterviewOptions> options)
+        Interviewer interviewer, IOptions<InterviewOptions> options)
     {
         // Postgres can't store NUL characters.
         var text = (request.Text ?? "").Replace("\0", "").Trim();
@@ -90,7 +113,7 @@ public static class InterviewSessionEndpoints
         }
 
         var question = await FindCurrentAsync(db, id);
-        if (question.Answer is not { } answer || question.Order != request.Order)
+        if (question?.Answer is not { } answer || question.Order != request.Order)
         {
             return ApiResults.Error(
                 "This is not the current question. Reload the page to continue.", StatusCodes.Status409Conflict);
@@ -109,16 +132,69 @@ public static class InterviewSessionEndpoints
         answer.Text = text;
         answer.SubmittedAt = now;
         answer.TimedOut = elapsed > limit + GracePeriod;
-        if (question.Order == InterviewGenerator.QuestionCount)
+        var progress = await GetProgressAsync(db, question);
+        await db.SaveChangesAsync();
+        await transaction.CommitAsync();
+
+        // Not inside a transaction: this can take seconds, and the answer should be safe whatever happens.
+        var followUp = await interviewer.DecideAsync(interview, question, text, progress);
+        var status = await MoveOnAsync(db, queue, interview, question, followUp);
+        return Results.Ok(new SubmitAnswerResponse(status.ToApiName()));
+    }
+
+    /// <summary>Adds the follow-up, if any, and ends the interview if there is no question left.</summary>
+    private static async Task<InterviewStatus> MoveOnAsync(
+        AppDbContext db, EvaluationQueue queue, Interview answered, Question question, FollowUpQuestion? followUp)
+    {
+        db.ChangeTracker.Clear(); // what was loaded before the decision may be outdated
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        var interview = await LockAsync(db, answered.Id, answered.UserId);
+        if (interview?.Status != InterviewStatus.InProgress)
+        {
+            return interview?.Status ?? answered.Status;
+        }
+
+        // If another tab already got the next question during the decision, it is too late for a follow-up.
+        var next = await FindCurrentAsync(db, interview.Id);
+        if (followUp is not null && next?.Answer is null)
+        {
+            await InsertFollowUpAsync(db, question, followUp);
+        }
+        else if (next is null)
         {
             interview.Status = InterviewStatus.Evaluating;
         }
 
         await db.SaveChangesAsync();
         await transaction.CommitAsync();
-        queue.Enqueue(id);
+        if (interview.Status == InterviewStatus.Evaluating)
+        {
+            queue.Enqueue(interview.Id);
+        }
 
-        return Results.Ok(new SubmitAnswerResponse(interview.Status.ToApiName()));
+        return interview.Status;
+    }
+
+    private static async Task InsertFollowUpAsync(AppDbContext db, Question parent, FollowUpQuestion followUp)
+    {
+        // Make room. Postgres checks the unique index row by row, so the numbers go through unused negative ones.
+        var later = db.Questions.Where(q => q.InterviewId == parent.InterviewId && q.Order > parent.Order);
+        await later.ExecuteUpdateAsync(set => set.SetProperty(q => q.Order, q => -q.Order - 1));
+        await db.Questions.Where(q => q.InterviewId == parent.InterviewId && q.Order < 0)
+            .ExecuteUpdateAsync(set => set.SetProperty(q => q.Order, q => -q.Order));
+
+        db.Questions.Add(new Question
+        {
+            InterviewId = parent.InterviewId,
+            Order = parent.Order + 1,
+            TopicIndex = parent.TopicIndex,
+            IsFollowUp = true,
+            ParentQuestionId = parent.Id,
+            Type = parent.Type,
+            Text = followUp.Text,
+            KeyAnswer = followUp.KeyAnswer,
+            Rubric = followUp.Rubric,
+        });
     }
 
     private static async Task<IResult> RetryEvaluation(
@@ -151,11 +227,21 @@ public static class InterviewSessionEndpoints
         return interviews.SingleOrDefault();
     }
 
-    private static Task<Question> FindCurrentAsync(AppDbContext db, Guid interviewId) =>
+    /// <summary>The first unanswered question, or null if there is none.</summary>
+    private static Task<Question?> FindCurrentAsync(AppDbContext db, Guid interviewId) =>
         db.Questions.Include(question => question.Answer)
             .Where(question => question.InterviewId == interviewId && question.Answer!.SubmittedAt == null)
             .OrderBy(question => question.Order)
-            .FirstAsync();
+            .FirstOrDefaultAsync();
+
+    private static async Task<InterviewProgress> GetProgressAsync(AppDbContext db, Question current)
+    {
+        var questions = db.Questions.Where(q => q.InterviewId == current.InterviewId);
+        return new InterviewProgress(
+            FollowUpsUsed: await questions.CountAsync(q => q.IsFollowUp),
+            QuestionsRemaining: InterviewGenerator.MaxQuestionCount - current.Order,
+            TopicsRemaining: await questions.CountAsync(q => q.Order > current.Order));
+    }
 
     private static IResult AllAnswered() =>
         ApiResults.Error("All questions of this interview are answered.", StatusCodes.Status409Conflict);

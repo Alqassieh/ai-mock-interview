@@ -163,12 +163,18 @@ namespace MockInterview.Api.Data.Migrations
                     b.Property<Guid>("InterviewId")
                         .HasColumnType("uuid");
 
+                    b.Property<bool>("IsFollowUp")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("KeyAnswer")
                         .IsRequired()
                         .HasColumnType("text");
 
                     b.Property<int>("Order")
                         .HasColumnType("integer");
+
+                    b.Property<Guid?>("ParentQuestionId")
+                        .HasColumnType("uuid");
 
                     b.Property<string>("Rubric")
                         .IsRequired()
@@ -178,11 +184,16 @@ namespace MockInterview.Api.Data.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<int>("TopicIndex")
+                        .HasColumnType("integer");
+
                     b.Property<string>("Type")
                         .IsRequired()
                         .HasColumnType("text");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("ParentQuestionId");
 
                     b.HasIndex("InterviewId", "Order")
                         .IsUnique();
@@ -310,6 +321,11 @@ namespace MockInterview.Api.Data.Migrations
                         .HasForeignKey("InterviewId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.HasOne("MockInterview.Api.Data.Question", null)
+                        .WithMany()
+                        .HasForeignKey("ParentQuestionId")
+                        .OnDelete(DeleteBehavior.Cascade);
                 });
 
             modelBuilder.Entity("MockInterview.Api.Data.Resume", b =>

@@ -39,36 +39,36 @@ public class InterviewEndpointTests(ApiFactory factory) : SignedInTests(factory)
         // They are stored, though.
         var id = Guid.Parse(created.Headers.Location!.ToString().Split('/')[^1]);
         var stored = await WithDb(db => db.Interviews.Include(i => i.Questions).SingleAsync(i => i.Id == id));
-        Assert.Equal(10, stored.Questions.Count);
+        Assert.Equal(Enumerable.Range(0, 7), stored.Questions.OrderBy(q => q.Order).Select(q => q.TopicIndex));
         Assert.All(stored.Questions, question => Assert.Equal(FakeLlmClient.KeyAnswer, question.KeyAnswer));
     }
 
-    public static TheoryData<string> InvalidQuestions => new()
+    public static TheoryData<string> InvalidPlans => new()
     {
         "this is not JSON",
         "null",
         "{}",
-        """{"questions":[null,null,null,null,null,null,null,null,null,null]}""",
-        FakeLlmClient.QuestionsJson(count: 9),
-        FakeLlmClient.QuestionsJson(count: 11),
-        FakeLlmClient.QuestionsJson(keyAnswer: " "),
-        FakeLlmClient.QuestionsJson(keyAnswer: "\0"),
-        FakeLlmClient.QuestionsJson(lastType: "trivia"),
-        FakeLlmClient.QuestionsJson(lastType: "technical"), // no resume question
+        """{"topics":[null,null,null,null,null,null,null]}""",
+        FakeLlmClient.PlanJson(count: 6),
+        FakeLlmClient.PlanJson(count: 8),
+        FakeLlmClient.PlanJson(keyAnswer: " "),
+        FakeLlmClient.PlanJson(keyAnswer: "\0"),
+        FakeLlmClient.PlanJson(lastType: "trivia"),
+        FakeLlmClient.PlanJson(lastType: "technical"), // no resume question
     };
 
     [Theory]
-    [MemberData(nameof(InvalidQuestions))]
-    public async Task Invalid_questions_are_rejected_after_one_retry(string json)
+    [MemberData(nameof(InvalidPlans))]
+    public async Task Invalid_plans_are_rejected_after_one_retry(string json)
     {
-        Llm.Questions = () => json;
+        Llm.Plan = () => json;
         var client = await SignIn("a");
 
         var response = await Create(client, await UploadResume(client));
 
         Assert.Equal(HttpStatusCode.BadGateway, response.StatusCode);
         Assert.Contains("unusable result", await response.Content.ReadAsStringAsync());
-        Assert.Equal(2, Llm.Requests.Count(request => request.PromptName == "question-generator"));
+        Assert.Equal(2, Llm.Requests.Count(request => request.PromptName == "interview-planner"));
     }
 
     [Theory]
@@ -90,7 +90,7 @@ public class InterviewEndpointTests(ApiFactory factory) : SignedInTests(factory)
     public async Task Recovers_when_the_retry_is_valid()
     {
         var calls = 0;
-        Llm.Questions = () => ++calls == 1 ? "{" : FakeLlmClient.QuestionsJson();
+        Llm.Plan = () => ++calls == 1 ? "{" : FakeLlmClient.PlanJson();
         var client = await SignIn("a");
 
         var response = await Create(client, await UploadResume(client));
@@ -164,7 +164,7 @@ public class InterviewEndpointTests(ApiFactory factory) : SignedInTests(factory)
     [Fact]
     public async Task An_unavailable_AI_service_does_not_use_up_the_limit()
     {
-        Llm.Questions = () => throw new LlmUnavailableException("The AI service did not respond.");
+        Llm.Plan = () => throw new LlmUnavailableException("The AI service did not respond.");
         var client = await SignIn("a");
         var resumeId = await UploadResume(client);
 

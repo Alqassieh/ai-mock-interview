@@ -1,23 +1,23 @@
 {
   "type": "object",
   "properties": {
-    "questions": {
+    "topics": {
       "type": "array",
-      "minItems": 10,
-      "maxItems": 10,
+      "minItems": 7,
+      "maxItems": 7,
       "items": {
         "type": "object",
         "properties": {
-          "text": { "type": "string" },
+          "question": { "type": "string" },
           "type": { "type": "string", "enum": ["technical", "behavioral", "resume"] },
           "keyAnswer": { "type": "string" },
           "rubric": { "type": "string" }
         },
-        "required": ["text", "type", "keyAnswer", "rubric"],
+        "required": ["question", "type", "keyAnswer", "rubric"],
         "additionalProperties": false
       }
     }
   },
-  "required": ["questions"],
+  "required": ["topics"],
   "additionalProperties": false
 }

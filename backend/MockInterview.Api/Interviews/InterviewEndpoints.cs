@@ -13,13 +13,14 @@ public record CreateInterviewRequest(Guid ResumeId, string? JobTitle);
 public record InterviewListItem(Guid Id, string JobTitle, string Status, DateTime CreatedAt, int? OverallScore);
 
 // Deliberately has no questions: they are only handed out one at a time during the interview.
+// QuestionCount is the maximum: how many follow-ups are asked depends on the answers.
 public record InterviewResponse(
     Guid Id, string JobTitle, string Status, DateTime CreatedAt, CvAnalysis Analysis,
     int QuestionCount, int SecondsPerQuestion);
 
 public record QuestionResult(
     int Order, string Type, string Text, string Answer, bool TimedOut, int Score, string Feedback,
-    string[] Strengths, string[] Missing, string KeyAnswer);
+    string[] Strengths, string[] Missing, string KeyAnswer, int TopicIndex, bool IsFollowUp);
 
 public record InterviewResults(
     Guid Id, string JobTitle, DateTime CreatedAt, InterviewSummary Summary, QuestionResult[] Questions);
@@ -78,16 +79,17 @@ public static class InterviewEndpoints
         try
         {
             var analysis = await generator.AnalyzeResumeAsync(resumeText, jobTitle);
-            var questions = await generator.GenerateQuestionsAsync(analysis, jobTitle);
+            var topics = await generator.PlanAsync(analysis, jobTitle);
 
             interview.AnalysisJson = JsonSerializer.Serialize(analysis, StructuredLlm.JsonOptions);
-            interview.Questions = [.. questions.Select((question, index) => new Question
+            interview.Questions = [.. topics.Select((topic, index) => new Question
             {
                 Order = index + 1,
-                Text = question.Text,
-                Type = question.Type,
-                KeyAnswer = question.KeyAnswer,
-                Rubric = question.Rubric,
+                TopicIndex = index,
+                Text = topic.Question,
+                Type = topic.Type,
+                KeyAnswer = topic.KeyAnswer,
+                Rubric = topic.Rubric,
             })];
             interview.Status = InterviewStatus.Ready;
             await db.SaveChangesAsync();
@@ -154,7 +156,7 @@ public static class InterviewEndpoints
             JsonSerializer.Deserialize<InterviewSummary>(interview.SummaryJson!, StructuredLlm.JsonOptions)!,
             [.. questions.Select(q => new QuestionResult(
                 q.Order, q.Type.ToApiName(), q.Text, q.Answer!.Text, q.Answer.TimedOut, q.Answer.Score!.Value,
-                q.Answer.Feedback!, q.Answer.Strengths, q.Answer.Missing, q.KeyAnswer))]));
+                q.Answer.Feedback!, q.Answer.Strengths, q.Answer.Missing, q.KeyAnswer, q.TopicIndex, q.IsFollowUp))]));
     }
 
     /// <summary>Saves the interview unless the user reached the daily limit.</summary>
@@ -191,7 +193,7 @@ public static class InterviewEndpoints
                 interview.Status.ToApiName(),
                 interview.CreatedAt,
                 JsonSerializer.Deserialize<CvAnalysis>(interview.AnalysisJson!, StructuredLlm.JsonOptions)!,
-                InterviewGenerator.QuestionCount,
+                InterviewGenerator.MaxQuestionCount,
                 options.SecondsPerQuestion);
     }
 }

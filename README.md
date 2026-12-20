@@ -1,6 +1,6 @@
 # AI Mock Interview
 
-AI Mock Interview is a web app for practising job interviews with an AI interviewer. It is built with an ASP.NET Core Web API (.NET 10), a React + TypeScript frontend, and PostgreSQL. So far it has sign-in with Google or email and password, optional two-step verification by email, resume upload with text extraction, and timed mock interviews: the AI analyzes the resume for a job title, asks 10 matching questions, and evaluates the answers.
+AI Mock Interview is a web app for practising job interviews with an AI interviewer. It is built with an ASP.NET Core Web API (.NET 10), a React + TypeScript frontend, and PostgreSQL. So far it has sign-in with Google or email and password, optional two-step verification by email, resume upload with text extraction, and timed mock interviews: the AI analyzes the resume for a job title, asks up to 10 matching questions, with follow-ups that depend on the answers, and evaluates them.
 
 ## Google Cloud setup
 
@@ -170,12 +170,12 @@ All of them return 401 without a session. Another user's resume returns 404, the
 | `POST /api/interviews` | Creates an interview from `{ "resumeId": "...", "jobTitle": "..." }`; 201 |
 | `GET /api/interviews` | The user's interviews, newest first, with status and score |
 | `GET /api/interviews/{id}` | The status and the resume analysis, but no questions |
-| `GET /api/interviews/{id}/current` | The current question and the seconds left; the first call starts its clock |
-| `POST /api/interviews/{id}/answers` | Answers the current question with `{ "order": 1, "text": "..." }`; 409 for any other question |
-| `GET /api/interviews/{id}/results` | Scores, feedback and key answers; 409 until the interview is completed |
+| `GET /api/interviews/{id}/current` | The current question, whether it is a follow-up (`isFollowUp`), and the seconds left; the first call starts its clock |
+| `POST /api/interviews/{id}/answers` | Answers the current question with `{ "order": 1, "text": "..." }`; 409 for any other question. Waits for the decision about a follow-up |
+| `GET /api/interviews/{id}/results` | Scores, feedback and key answers, with `topicIndex` (from 0) and `isFollowUp` for every question; 409 until the interview is completed |
 | `POST /api/interviews/{id}/retry-evaluation` | Starts a failed evaluation again; 204 |
 
-Creating an interview makes two AI calls: one analyzes the resume for the job title, the other writes the questions from that analysis. The output is validated, and an invalid answer is retried once before the API returns 502. If the AI service can't be used, it returns 503.
+Creating an interview makes two AI calls: one analyzes the resume for the job title, the other plans 7 topics from that analysis, each with a main question. The output is validated, and an invalid answer is retried once before the API returns 502. If the AI service can't be used, it returns 503.
 
 Each user can create 5 interviews per 24 hours (429 after that). Attempts where the AI service was unavailable don't count; attempts where it returned unusable output twice do.
 
@@ -183,11 +183,19 @@ Each user can create 5 interviews per 24 hours (429 after that). Attempts where 
 
 The server decides which question is current. Questions are handed out one at a time, can't be skipped, and are answered once. The time limit is `Interview:SecondsPerQuestion` in `appsettings.json` (default 120). It counts from when the question was first shown, also while the page is closed. Answers that arrive more than 10 seconds late are saved and evaluated, but marked as timed out. Blank answers are only accepted once the time is up, and score 0.
 
+### Follow-up questions
+
+After an answer, the AI decides whether to ask a follow-up or go to the next topic. There is at most 1 follow-up per topic and 3 per interview, so an interview has 7 to 10 questions. `questionCount` is the most questions the interview can still end up with, so it can drop along the way.
+
+The server enforces these limits, whatever the AI returns. It doesn't ask the AI when no follow-up is possible: after a follow-up, after the third one, or after a blank answer. If the AI returns something invalid, is unavailable or takes over 20 seconds, the interview goes to the next topic.
+
+The answer is saved before the AI is asked. If the next question is requested in the meantime (for example from a second tab), the interview moves on without a follow-up.
+
 Status: `ready` → `inProgress` → `evaluating` → `completed`, or `evaluationFailed` if the AI service kept failing.
 
 ### Evaluation
 
-Submitting an answer queues it for evaluation in the background. After the last one, another AI call writes the summary; its overall score is kept within 1 point of the average. If the AI service is unavailable, the evaluation is tried again after the waiting times in `Interview:EvaluationRetrySeconds`. Evaluations interrupted by a restart continue when the API starts. This assumes a single API instance.
+Each topic is evaluated in the background once it is finished. The main question and its follow-up are evaluated together, so the follow-up answer can raise or lower the main question's score, but both get their own score. After the last topic, another AI call writes the summary; its overall score is kept within 1 point of the average, in which every topic counts the same. If the AI service is unavailable, the evaluation is tried again after the waiting times in `Interview:EvaluationRetrySeconds`. Evaluations interrupted by a restart continue when the API starts. This assumes a single API instance.
 
 ### Prompts
 

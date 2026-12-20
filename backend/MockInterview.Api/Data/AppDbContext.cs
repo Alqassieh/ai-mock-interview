@@ -43,6 +43,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         modelBuilder.Entity<Question>(question =>
         {
             question.HasIndex(q => new { q.InterviewId, q.Order }).IsUnique();
+            question.HasOne<Question>().WithMany().HasForeignKey(q => q.ParentQuestionId)
+                .OnDelete(DeleteBehavior.Cascade);
             question.Property(q => q.Type).HasConversion<string>();
         });
     }

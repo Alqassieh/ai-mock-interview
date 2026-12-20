@@ -1,0 +1,19 @@
+{
+  "type": "object",
+  "properties": {
+    "decision": { "type": "string", "enum": ["follow_up", "next_topic"] },
+    "reason": { "type": "string" },
+    "followUp": {
+      "type": "object",
+      "properties": {
+        "text": { "type": "string" },
+        "keyAnswer": { "type": "string" },
+        "rubric": { "type": "string" }
+      },
+      "required": ["text", "keyAnswer", "rubric"],
+      "additionalProperties": false
+    }
+  },
+  "required": ["decision", "reason"],
+  "additionalProperties": false
+}
