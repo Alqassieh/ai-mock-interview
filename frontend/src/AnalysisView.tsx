@@ -25,7 +25,19 @@ export default function AnalysisView({ interview, onStart }: Props) {
     <>
       <PageHeader
         title={interview.jobTitle}
-        subtitle="Here’s how your resume reads for this role."
+        subtitle={
+          interview.job ? (
+            <>
+              Here’s how your resume reads for this role at <span className="font-semibold text-ink">{interview.job.company}</span>.{' '}
+              <a href={interview.job.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-medium text-brand hover:text-brand-hover">
+                View posting
+                <Icon name="external" className="size-3.5" />
+              </a>
+            </>
+          ) : (
+            'Here’s how your resume reads for this role.'
+          )
+        }
       />
 
       <div className="mt-10 grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">

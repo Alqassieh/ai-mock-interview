@@ -30,3 +30,16 @@ export const minPasswordLength = 8
 
 export const field =
   'h-11 w-full rounded-[10px] border border-slate-300 bg-white px-3.5 text-[15px] text-ink placeholder:text-slate-400 focus:border-brand focus:ring-3 focus:ring-brand/15 focus:outline-none'
+
+/* ---------- Jobs ---------- */
+
+export const sponsorshipLabels = {
+  ok: { label: 'Sponsorship available', className: 'border-good-line bg-good-bg text-good' },
+  blocked: { label: 'No sponsorship', className: 'border-weak-line bg-weak-bg text-weak' },
+  unknown: { label: 'Sponsorship not mentioned', className: 'border-line bg-canvas text-muted' },
+} as const
+
+/** Fit scores are 0–100; reuse the 0–10 score colours. */
+export function fitTone(fitScore: number) {
+  return toneClasses[toneOf(fitScore / 10)]
+}

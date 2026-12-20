@@ -1,7 +1,9 @@
 import { googleLogout, GoogleOAuthProvider } from '@react-oauth/google'
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import Dashboard from './Dashboard.tsx'
+import FindJobsPage from './FindJobsPage.tsx'
 import InterviewPage from './InterviewPage.tsx'
+import JobPage from './JobPage.tsx'
 import { AppShell } from './Layout.tsx'
 import LoginPage from './LoginPage.tsx'
 import NewInterview from './NewInterview.tsx'
@@ -20,6 +22,8 @@ function subscribeToHash(onChange: () => void) {
  * Routes live in the URL hash so refresh and the back button work:
  *   #/                    dashboard
  *   #/resumes             resumes
+ *   #/jobs                find jobs
+ *   #/jobs/{id}?resume=…  one job and how the resume fits it
  *   #/settings            account and security
  *   #/new  #/new/{id}     start an interview (optionally with a resume picked)
  *   #/interviews/{id}     analysis → interview → results
@@ -27,6 +31,8 @@ function subscribeToHash(onChange: () => void) {
 type Route =
   | { page: 'dashboard' }
   | { page: 'resumes' }
+  | { page: 'jobs' }
+  | { page: 'job'; id: string; resumeId?: string }
   | { page: 'settings' }
   | { page: 'new'; resumeId?: string }
   | { page: 'interview'; id: string }
@@ -37,6 +43,9 @@ function parse(hash: string): Route {
   const start = hash.match(/^#\/new(?:\/([\w-]+))?$/)
   if (start) return { page: 'new', resumeId: start[1] }
   if (hash === '#/resumes') return { page: 'resumes' }
+  if (hash === '#/jobs') return { page: 'jobs' }
+  const job = hash.match(/^#\/jobs\/([\w-]+)(?:\?resume=([\w-]+))?$/)
+  if (job) return { page: 'job', id: job[1], resumeId: job[2] }
   if (hash === '#/settings') return { page: 'settings' }
   return { page: 'dashboard' }
 }
@@ -136,7 +145,7 @@ export default function App() {
   }
 
   return (
-    <AppShell user={user} section={route.page === 'resumes' ? 'resumes' : route.page === 'dashboard' ? 'dashboard' : null} onSignOut={signOut}>
+    <AppShell user={user} section={route.page === 'resumes' ? 'resumes' : route.page === 'dashboard' ? 'dashboard' : route.page === 'jobs' || route.page === 'job' ? 'jobs' : null} onSignOut={signOut}>
       {error && (
         <div className="mb-8">
           <Alert>{error}</Alert>
@@ -144,6 +153,10 @@ export default function App() {
       )}
       {route.page === 'dashboard' && <Dashboard user={user} onSessionExpired={onSessionExpired} />}
       {route.page === 'resumes' && <ResumesPage onSessionExpired={onSessionExpired} />}
+      {route.page === 'jobs' && <FindJobsPage onSessionExpired={onSessionExpired} />}
+      {route.page === 'job' && (
+        <JobPage key={`${route.id}-${route.resumeId ?? ''}`} id={route.id} resumeId={route.resumeId} onSessionExpired={onSessionExpired} />
+      )}
       {route.page === 'settings' && <SettingsPage user={user} onSessionExpired={onSessionExpired} />}
       {route.page === 'new' && (
         <NewInterview key={route.resumeId ?? ''} initialResumeId={route.resumeId} onSessionExpired={onSessionExpired} />

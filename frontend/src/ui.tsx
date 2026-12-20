@@ -133,6 +133,19 @@ export function Ring({
   )
 }
 
+/** A company's initial in a tile, so job lists don't depend on outside logo services. */
+export function CompanyMark({ name, size = 44 }: { name: string; size?: number }) {
+  return (
+    <span
+      aria-hidden="true"
+      className="flex shrink-0 items-center justify-center rounded-xl border border-line bg-canvas font-bold text-ink"
+      style={{ width: size, height: size, fontSize: size * 0.4 }}
+    >
+      {name.trim()[0]?.toUpperCase() ?? '?'}
+    </span>
+  )
+}
+
 /* ---------- Avatar + account menu ---------- */
 
 export type User = {
@@ -255,6 +268,11 @@ const paths = {
   clock: <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>,
   x: <path d="M18 6 6 18M6 6l12 12" />,
   followUp: <path d="M4 4v7a4 4 0 0 0 4 4h12M15 10l5 5-5 5" />,
+  search: <><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></>,
+  mapPin: <><path d="M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.5C5 14.8 12 21 12 21z" /><circle cx="12" cy="9.5" r="2.5" /></>,
+  external: <path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" />,
+  link: <path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" />,
+  dollar: <path d="M12 3v18M16.5 7.5c0-1.9-2-3-4.5-3s-4.5 1.2-4.5 3.2c0 4.6 9 2.4 9 7 0 2-2 3.3-4.5 3.3s-4.5-1.2-4.5-3" />,
   shield: <><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z" /><path d="m9 12 2 2 4-4" /></>,
   mail: <><rect x="3" y="5" width="18" height="14" rx="2" /><path d="m3 7 9 6 9-6" /></>,
   key: <><circle cx="8" cy="15" r="4" /><path d="m10.8 12.2 7.7-7.7M16 7l2 2M14 9l2 2" /></>,

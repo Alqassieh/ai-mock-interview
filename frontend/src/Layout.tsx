@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react'
-import { AccountMenu, Logo, type User } from './ui.tsx'
+import { useEffect, useState } from 'react'
+import { AccountMenu, Logo, LogoMark, Spinner, type User } from './ui.tsx'
 
-export type Section = 'dashboard' | 'resumes' | null
+export type Section = 'dashboard' | 'jobs' | 'resumes' | null
 
 /** The navbar page frame used everywhere except the interview itself. */
 export function AppShell({
@@ -34,8 +35,9 @@ export function AppShell({
             <a href="#/" aria-label="AI Mock Interview, dashboard">
               <Logo compact />
             </a>
-            <nav className="flex gap-7">
+            <nav className="flex gap-5 sm:gap-7">
               {link('dashboard', '#/', 'Dashboard')}
+              {link('jobs', '#/jobs', 'Find jobs')}
               {link('resumes', '#/resumes', 'Resumes')}
             </nav>
           </div>
@@ -100,4 +102,29 @@ export function FocusShell({
 
 export function SidebarLabel({ children }: { children: ReactNode }) {
   return <p className="mb-3 text-[13px] font-semibold text-subtle">{children}</p>
+}
+
+const analyzingSteps = ['Reading your resume…', 'Matching it to the role…', 'Finding keywords and gaps…', 'Planning your interview…']
+
+/** Shown while an interview is being created; the status lines cycle while the AI works. */
+export function AnalyzingScreen({ forWhat }: { forWhat: React.ReactNode }) {
+  const [step, setStep] = useState(0)
+  useEffect(() => {
+    const timer = window.setInterval(() => setStep((i) => Math.min(i + 1, analyzingSteps.length - 1)), 4000)
+    return () => window.clearInterval(timer)
+  }, [])
+  return (
+    <div role="status" className="flex min-h-[420px] flex-col items-center justify-center gap-6 text-center">
+      <div className="relative">
+        <LogoMark size={56} />
+        <Spinner className="absolute -inset-3 size-[80px] border-[3px]" />
+      </div>
+      <div>
+        <p className="text-xl font-bold tracking-[-0.02em]">{analyzingSteps[step]}</p>
+        <p className="mt-2 text-sm text-muted">
+          Building an interview for {forWhat}. This can take up to a minute.
+        </p>
+      </div>
+    </div>
+  )
 }

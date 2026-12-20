@@ -1,12 +1,11 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { HttpError, messageOf, request } from './api.ts'
-import { PageHeader } from './Layout.tsx'
+import { AnalyzingScreen, PageHeader } from './Layout.tsx'
 import { UploadZone } from './ResumesPage.tsx'
 import type { Resume } from './upload.ts'
-import { Alert, Icon, LogoMark, Skeleton, Spinner } from './ui.tsx'
+import { Alert, Icon, Skeleton } from './ui.tsx'
 import { btn } from './styles.ts'
 
-const analyzingSteps = ['Reading your resume…', 'Matching it to the role…', 'Finding keywords and gaps…', 'Preparing your questions…']
 
 function Step({ n, title, done, children }: { n: number; title: string; done: boolean; children: React.ReactNode }) {
   return (
@@ -34,8 +33,9 @@ export default function NewInterview({
   const [resumes, setResumes] = useState<Resume[] | null>(null)
   const [resumeId, setResumeId] = useState<string | undefined>(initialResumeId)
   const [jobTitle, setJobTitle] = useState('')
+  const [withDescription, setWithDescription] = useState(false)
+  const [jobDescription, setJobDescription] = useState('')
   const [analyzing, setAnalyzing] = useState(false)
-  const [stepIndex, setStepIndex] = useState(0)
   const [error, setError] = useState<string | null>(null)
 
   function handleError(e: unknown) {
@@ -58,24 +58,21 @@ export default function NewInterview({
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- load once
   }, [])
 
-  // Cycles the status lines while the AI works.
-  useEffect(() => {
-    if (!analyzing) return
-    const timer = window.setInterval(() => setStepIndex((i) => Math.min(i + 1, analyzingSteps.length - 1)), 4000)
-    return () => window.clearInterval(timer)
-  }, [analyzing])
 
   async function start(e: FormEvent) {
     e.preventDefault()
     if (!resumeId) return
     setAnalyzing(true)
-    setStepIndex(0)
     setError(null)
     try {
       const response = await request('/api/interviews', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ resumeId, jobTitle: jobTitle.trim() }),
+        body: JSON.stringify({
+          resumeId,
+          jobTitle: jobTitle.trim(),
+          ...(withDescription && jobDescription.trim() ? { jobDescription: jobDescription.trim() } : {}),
+        }),
       })
       const { id } = await response.json()
       window.location.hash = `#/interviews/${id}`
@@ -86,20 +83,7 @@ export default function NewInterview({
   }
 
   if (analyzing) {
-    return (
-      <div role="status" className="flex min-h-[420px] flex-col items-center justify-center gap-6 text-center">
-        <div className="relative">
-          <LogoMark size={56} />
-          <Spinner className="absolute -inset-3 size-[80px] border-[3px]" />
-        </div>
-        <div>
-          <p className="text-xl font-bold tracking-[-0.02em]">{analyzingSteps[stepIndex]}</p>
-          <p className="mt-2 text-sm text-muted">
-            Building an interview for <span className="font-semibold text-ink">{jobTitle.trim()}</span>. This can take up to a minute.
-          </p>
-        </div>
-      </div>
-    )
+    return <AnalyzingScreen forWhat={<span className="font-semibold text-ink">{jobTitle.trim()}</span>} />
   }
 
   return (
@@ -157,6 +141,35 @@ export default function NewInterview({
             aria-label="Job title"
             className="h-12 w-full rounded-xl border border-slate-300 px-4 text-[15px] placeholder:text-slate-400 focus:border-brand focus:ring-3 focus:ring-brand/15 focus:outline-none"
           />
+          <label className="mt-4 flex cursor-pointer items-center gap-2.5 text-sm text-subtle">
+            <input
+              type="checkbox"
+              checked={withDescription}
+              onChange={(e) => setWithDescription(e.target.checked)}
+              className="size-4 accent-brand"
+            />
+            I have the job description. Use it to make the questions more specific.
+          </label>
+          {withDescription && (
+            <div className="mt-3 flex flex-col gap-1.5">
+              <textarea
+                aria-label="Job description"
+                rows={8}
+                maxLength={15000}
+                value={jobDescription}
+                onChange={(e) => setJobDescription(e.target.value)}
+                placeholder="Paste the full job posting here: responsibilities, requirements, nice-to-haves…"
+                className="w-full resize-y rounded-xl border border-slate-300 px-4 py-3 text-[15px] leading-relaxed placeholder:text-slate-400 focus:border-brand focus:ring-3 focus:ring-brand/15 focus:outline-none"
+              />
+              <p className="text-right text-xs text-muted tabular-nums">{jobDescription.length.toLocaleString()} / 15,000</p>
+            </div>
+          )}
+          <p className="mt-4 text-sm text-muted">
+            Looking for a real opening?{' '}
+            <a href="#/jobs" className="font-semibold text-brand hover:text-brand-hover">
+              Find jobs that match your resume
+            </a>
+          </p>
         </Step>
 
         <Step n={3} title="Get your analysis" done={false}>

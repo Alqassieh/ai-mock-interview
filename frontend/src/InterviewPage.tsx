@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import AnalysisView from './AnalysisView.tsx'
 import { HttpError, messageOf, request } from './api.ts'
+import type { InterviewJob } from './jobs.ts'
 import { AppShell } from './Layout.tsx'
 import QuestionView from './QuestionView.tsx'
 import ResultsView from './ResultsView.tsx'
@@ -22,6 +23,8 @@ export type Interview = {
   }
   questionCount: number
   secondsPerQuestion: number
+  /** Missing until the backend sends it. */
+  job?: InterviewJob
 }
 
 const pollInterval = 2000

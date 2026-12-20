@@ -133,7 +133,10 @@ export default function ResultsView({ interview, user, onError }: Props) {
       sidebar={sidebar}
       topLeft={
         <>
-          <span className="truncate text-[15px] font-semibold">{interview.jobTitle}</span>
+          <span className="truncate text-[15px] font-semibold">
+            {interview.jobTitle}
+            {interview.job && <span className="font-normal text-muted"> · {interview.job.company}</span>}
+          </span>
           <span className="rounded-full bg-good-bg px-2.5 py-0.5 text-xs font-semibold text-good">Completed</span>
         </>
       }
@@ -188,10 +191,18 @@ export default function ResultsView({ interview, user, onError }: Props) {
               <Points items={results.summary.improvements} kind="miss" />
             </section>
           </div>
-          <button type="button" onClick={() => go(1)} className={`${btn.primary} self-start`}>
-            Review question by question
-            <Icon name="arrowRight" className="size-4" />
-          </button>
+          <div className="flex flex-wrap gap-3">
+            <button type="button" onClick={() => go(1)} className={btn.primary}>
+              Review question by question
+              <Icon name="arrowRight" className="size-4" />
+            </button>
+            {interview.job && (
+              <a href={interview.job.url} target="_blank" rel="noopener noreferrer" className={btn.secondary}>
+                Apply at {interview.job.company}
+                <Icon name="external" className="size-4" />
+              </a>
+            )}
+          </div>
         </div>
       )}
 

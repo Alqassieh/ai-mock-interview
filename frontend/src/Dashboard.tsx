@@ -12,6 +12,7 @@ type InterviewListItem = {
   status: InterviewStatus
   createdAt: string
   overallScore: number | null
+  job?: { company: string } | null
 }
 
 const statusLabels: Record<InterviewStatus, { label: string; dot: string; text: string }> = {
@@ -230,7 +231,10 @@ export default function Dashboard({ user, onSessionExpired }: { user: User; onSe
                   return (
                     <li key={interview.id} className="border-b border-line-soft last:border-b-0">
                       <a href={`#/interviews/${interview.id}`} className={`${columns} px-5 py-4 hover:bg-canvas`}>
-                        <span className="truncate text-[15px] font-semibold">{interview.jobTitle}</span>
+                        <span className="flex min-w-0 flex-col">
+                          <span className="truncate text-[15px] font-semibold">{interview.jobTitle}</span>
+                          {interview.job && <span className="truncate text-[13px] text-muted">{interview.job.company}</span>}
+                        </span>
                         <span className="text-sm text-muted">{dateFormat.format(new Date(interview.createdAt))}</span>
                         <span className={`flex items-center gap-2 text-[13px] font-medium ${s.text}`}>
                           <span className={`size-1.5 rounded-full ${s.dot}`} />

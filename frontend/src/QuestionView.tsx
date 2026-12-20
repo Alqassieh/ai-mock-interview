@@ -174,7 +174,12 @@ export default function QuestionView({ interview, user, onStatus, onSessionExpir
   return (
     <FocusShell
       sidebar={sidebar}
-      topLeft={<span className="truncate text-[15px] font-semibold">{interview.jobTitle}</span>}
+      topLeft={
+        <span className="truncate text-[15px] font-semibold">
+          {interview.jobTitle}
+          {interview.job && <span className="font-normal text-muted"> · {interview.job.company}</span>}
+        </span>
+      }
       topRight={<Avatar user={user} size={32} />}
       progress={(current - 1) / count}
     >
