@@ -189,7 +189,7 @@ export default function LoginPage({
   return (
     <div className="flex min-h-screen flex-col bg-canvas">
       <header className="px-6 py-6 sm:px-10">
-        <a href="#/" aria-label="AI Mock Interview, home" className="inline-block">
+        <a href="#/" aria-label="ClickView, home" className="inline-block">
           <Logo />
         </a>
       </header>

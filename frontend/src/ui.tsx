@@ -4,17 +4,17 @@ import { toneClasses, toneOf } from './styles.ts'
 /* ---------- Brand ---------- */
 
 export function LogoMark({ size = 28, className = '' }: { size?: number; className?: string }) {
+  // A speech bubble with a cursor: click into an interview conversation.
   return (
     <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden="true" className={`shrink-0 ${className}`}>
       <rect width="32" height="32" rx="9" fill="#2E5BFF" />
-      <rect x="7.5" y="7" width="17" height="13.5" rx="4.5" fill="#fff" />
-      <path d="M10.5 19v5.5l5.5-5.5z" fill="#fff" />
+      <rect x="6.5" y="7" width="19" height="14.5" rx="4.5" fill="#fff" />
+      <path d="M10 20v5l5-4z" fill="#fff" />
       <path
-        d="M12.2 13.9l2.6 2.6 4.9-5"
-        fill="none"
+        d="M13.6 10.2v8.9l2.4-2.3 1.7 3.6 1.9-.9-1.7-3.5h3.3z"
+        fill="#2E5BFF"
         stroke="#2E5BFF"
-        strokeWidth="2.2"
-        strokeLinecap="round"
+        strokeWidth="0.6"
         strokeLinejoin="round"
       />
     </svg>
@@ -26,7 +26,7 @@ export function Logo({ size = 28, compact = false }: { size?: number; compact?: 
     <span className="flex items-center gap-2.5">
       <LogoMark size={size} />
       <span className={`text-[16px] font-bold tracking-tight whitespace-nowrap text-ink ${compact ? 'hidden sm:inline' : ''}`}>
-        <span className="text-brand">AI</span> Mock Interview
+        Click<span className="text-brand">View</span>
       </span>
     </span>
   )

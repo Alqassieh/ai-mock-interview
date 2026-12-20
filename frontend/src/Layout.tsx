@@ -32,7 +32,7 @@ export function AppShell({
       <header className="border-b border-line">
         <div className="mx-auto flex h-16 max-w-[1100px] items-center justify-between gap-6 px-6 sm:px-8">
           <div className="flex items-center gap-6 sm:gap-10">
-            <a href="#/" aria-label="AI Mock Interview, dashboard">
+            <a href="#/" aria-label="ClickView, dashboard">
               <Logo compact />
             </a>
             <nav className="flex gap-5 sm:gap-7">
@@ -77,7 +77,7 @@ export function FocusShell({
   return (
     <div className="flex min-h-screen flex-col bg-white md:flex-row">
       <aside className="flex shrink-0 flex-col gap-7 border-b border-line bg-[#FCFCFD] px-5 py-6 md:w-[232px] md:border-r md:border-b-0">
-        <a href="#/" aria-label="AI Mock Interview, dashboard" className="self-start">
+        <a href="#/" aria-label="ClickView, dashboard" className="self-start">
           <Logo size={26} />
         </a>
         {sidebar}

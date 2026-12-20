@@ -1,6 +1,6 @@
-# AI Mock Interview
+# ClickView
 
-Practice job interviews with an AI interviewer that has actually read your resume.
+Practice job interviews with an AI interviewer that has actually read your resume, for real jobs that fit you.
 
 Upload your resume, type the job you're going for, and you get a timed interview built around your own experience. Answer something vaguely and the interviewer follows up, the same way a real one would. When you're done, you get a score for every answer, what you missed, and what a strong answer would have looked like.
 
