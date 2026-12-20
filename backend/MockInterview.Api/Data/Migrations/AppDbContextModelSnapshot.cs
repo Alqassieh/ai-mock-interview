@@ -384,6 +384,23 @@ namespace MockInterview.Api.Data.Migrations
                     b.ToTable("Resumes");
                 });
 
+            modelBuilder.Entity("MockInterview.Api.Data.ResumeProfile", b =>
+                {
+                    b.Property<Guid>("ResumeId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("EstimatedYears")
+                        .HasColumnType("integer");
+
+                    b.PrimitiveCollection<string[]>("Skills")
+                        .IsRequired()
+                        .HasColumnType("text[]");
+
+                    b.HasKey("ResumeId");
+
+                    b.ToTable("ResumeProfiles");
+                });
+
             modelBuilder.Entity("MockInterview.Api.Data.User", b =>
                 {
                     b.Property<Guid>("Id")
@@ -496,6 +513,15 @@ namespace MockInterview.Api.Data.Migrations
                     b.HasOne("MockInterview.Api.Data.User", null)
                         .WithMany()
                         .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("MockInterview.Api.Data.ResumeProfile", b =>
+                {
+                    b.HasOne("MockInterview.Api.Data.Resume", null)
+                        .WithOne()
+                        .HasForeignKey("MockInterview.Api.Data.ResumeProfile", "ResumeId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

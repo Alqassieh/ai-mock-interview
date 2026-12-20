@@ -31,7 +31,7 @@ public static class ResumeEndpoints
     }
 
     private static async Task<IResult> Upload(
-        IFormFile? file, ClaimsPrincipal principal, AppDbContext db, ILogger<Resume> logger)
+        IFormFile? file, ClaimsPrincipal principal, AppDbContext db, ResumeProfiles profiles, ILogger<Resume> logger)
     {
         if (file is null || file.Length == 0)
         {
@@ -82,6 +82,7 @@ public static class ResumeEndpoints
         };
         db.Resumes.Add(resume);
         await db.SaveChangesAsync();
+        await profiles.GetAsync(resume.Id, resume.ExtractedText);
 
         return Results.Created(
             $"/api/resumes/{resume.Id}", new ResumeSummary(resume.Id, resume.FileName, resume.UploadedAt));

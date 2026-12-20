@@ -8,6 +8,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<PendingSignIn> PendingSignIns => Set<PendingSignIn>();
     public DbSet<RememberedDevice> RememberedDevices => Set<RememberedDevice>();
     public DbSet<Resume> Resumes => Set<Resume>();
+    public DbSet<ResumeProfile> ResumeProfiles => Set<ResumeProfile>();
     public DbSet<Interview> Interviews => Set<Interview>();
     public DbSet<Question> Questions => Set<Question>();
     public DbSet<Answer> Answers => Set<Answer>();
@@ -35,6 +36,12 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
 
         modelBuilder.Entity<Resume>().HasOne<User>().WithMany().HasForeignKey(resume => resume.UserId);
         modelBuilder.Entity<Resume>().HasIndex(resume => new { resume.UserId, resume.UploadedAt });
+
+        modelBuilder.Entity<ResumeProfile>(profile =>
+        {
+            profile.HasKey(p => p.ResumeId);
+            profile.HasOne<Resume>().WithOne().HasForeignKey<ResumeProfile>(p => p.ResumeId);
+        });
 
         modelBuilder.Entity<Interview>(interview =>
         {

@@ -1,12 +1,27 @@
+using System.Security.Claims;
 using Microsoft.EntityFrameworkCore;
+using MockInterview.Api.Auth;
 using MockInterview.Api.Data;
+using MockInterview.Api.Resumes;
 
 namespace MockInterview.Api.Jobs;
 
 public record ScanStatusResponse(bool Running, DateTime? LastScanAt, int JobCount);
 
+public record MatchesResponse(JobMatch[] Items, int Total, DateTime? LastScanAt);
+
+public record JobDetail : JobMatch
+{
+    public JobDetail(JobMatch match, string descriptionText) : base(match) => DescriptionText = descriptionText;
+
+    public string DescriptionText { get; }
+}
+
 public static class JobEndpoints
 {
+    private const int PageSize = 20;
+    private const int MaxPostedWithinHours = 14 * 24; // older jobs are only here because someone opened them
+
     public static void AddJobs(this IServiceCollection services)
     {
         services.AddOptions<JobOptions>().BindConfiguration("Jobs")
@@ -25,12 +40,90 @@ public static class JobEndpoints
     public static void MapJobEndpoints(this WebApplication app)
     {
         var jobs = app.MapGroup("/api/jobs").RequireAuthorization();
+        jobs.MapGet("/matches", GetMatches).RequireRateLimiting(JobRateLimits.Matches);
+        jobs.MapGet("/{id:guid}", Get);
         jobs.MapGet("/scan-status", GetScanStatus);
         if (app.Environment.IsDevelopment())
         {
             jobs.MapPost("/scan", StartScan);
         }
     }
+
+    private static async Task<IResult> GetMatches(
+        ClaimsPrincipal principal, AppDbContext db, ResumeProfiles profiles, CancellationToken cancellationToken,
+        Guid? resumeId = null, string? title = null, int postedWithinHours = 72, bool needsSponsorship = false,
+        string level = "any", int page = 1)
+    {
+        // Enum.TryParse alone would also accept numbers.
+        if (!Enum.TryParse<JobLevel>(level, ignoreCase: true, out var jobLevel) || jobLevel.ToApiName() != level.ToLowerInvariant())
+        {
+            return ApiResults.Error("The level must be any, intern, junior or mid.", StatusCodes.Status400BadRequest);
+        }
+
+        if (title?.Length > 100)
+        {
+            return ApiResults.Error("The title is longer than 100 characters.", StatusCodes.Status400BadRequest);
+        }
+
+        var profile = await profiles.FindOwnAsync(principal.GetUserId(), resumeId);
+        if (profile is null)
+        {
+            return ResumeNotFound();
+        }
+
+        var since = DateTime.UtcNow.AddHours(-Math.Clamp(postedWithinHours, 1, MaxPostedWithinHours));
+        var jobs = await SelectFacts(db.Jobs
+                .Where(job => job.IsUsBased && job.PostedAt >= since)
+                .Where(job => !needsSponsorship || job.Sponsorship != Sponsorship.Blocked))
+            .ToListAsync(cancellationToken);
+        var matches = jobs
+            .Where(job => JobMatcher.IsLevel(job.Title, job.MinYears, jobLevel))
+            .Select(job => JobMatcher.Match(job, profile, title, needsSponsorship))
+            .ToArray();
+        return Results.Ok(new MatchesResponse(
+            [.. matches
+                .OrderByDescending(match => match.FitScore).ThenByDescending(match => match.PostedAt).ThenBy(match => match.Id)
+                .Skip((int)Math.Min(int.MaxValue, (Math.Max(1, page) - 1L) * PageSize)).Take(PageSize)],
+            matches.Length, await GetLastScanAsync(db, cancellationToken)));
+    }
+
+    /// <param name="title">Not needed, but gives the same score as a search for this title.</param>
+    private static async Task<IResult> Get(
+        Guid id, ClaimsPrincipal principal, AppDbContext db, ResumeProfiles profiles,
+        CancellationToken cancellationToken, Guid? resumeId = null, string? title = null, bool needsSponsorship = false)
+    {
+        var profile = await profiles.FindOwnAsync(principal.GetUserId(), resumeId);
+        if (profile is null && resumeId is not null)
+        {
+            return ResumeNotFound();
+        }
+
+        var detail = await FindDetailAsync(db, id, profile, title, needsSponsorship, cancellationToken);
+        return detail is null ? JobNotFound() : Results.Ok(detail);
+    }
+
+    private static async Task<JobDetail?> FindDetailAsync(
+        AppDbContext db, Guid id, ResumeProfile? profile, string? title, bool needsSponsorship,
+        CancellationToken cancellationToken)
+    {
+        var jobs = db.Jobs.Where(job => job.Id == id);
+        var description = await jobs.Select(job => job.DescriptionText).SingleOrDefaultAsync(cancellationToken);
+        var facts = await SelectFacts(jobs).SingleOrDefaultAsync(cancellationToken);
+        return description is null || facts is null
+            ? null
+            : new JobDetail(JobMatcher.Match(facts, profile, title, needsSponsorship), description);
+    }
+
+    private static IQueryable<JobFacts> SelectFacts(IQueryable<Job> jobs) =>
+        jobs.Select(job => new JobFacts(
+            job.Id, job.Company.Name, job.Company.Domain, job.Title, job.Location, job.IsRemote, job.PostedAt, job.Url,
+            job.MinYears, job.Salary, job.Sponsorship, job.Skills));
+
+    private static IResult ResumeNotFound() =>
+        ApiResults.Error("Resume not found.", StatusCodes.Status404NotFound);
+
+    private static IResult JobNotFound() =>
+        ApiResults.Error("This job was not found. It may have been taken down.", StatusCodes.Status404NotFound);
 
     private static IResult StartScan(JobScanTrigger trigger) => trigger.TryStart()
         ? Results.Accepted("/api/jobs/scan-status")

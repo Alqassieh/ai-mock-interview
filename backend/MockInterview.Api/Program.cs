@@ -61,7 +61,9 @@ builder.Services.AddSingleton<EvaluationQueue>();
 builder.Services.AddHostedService<EvaluationWorker>();
 builder.Services.AddHostedService<EvaluationRecovery>();
 
+builder.Services.AddScoped<ResumeProfiles>();
 builder.Services.AddJobs();
+builder.Services.AddJobRateLimits();
 
 // Only set in appsettings.Development.json; with no origin configured, no cross-origin access is allowed.
 var allowedOrigin = builder.Configuration["Cors:AllowedOrigin"];
@@ -76,9 +78,9 @@ builder.Services.AddCors(options => options.AddDefaultPolicy(policy =>
 var app = builder.Build();
 
 app.UseCors();
-app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseRateLimiter(); // after authentication, because some limits are per user
 
 app.MapGet("/api/health", async (AppDbContext db, CancellationToken cancellationToken) =>
     await db.Database.CanConnectAsync(cancellationToken)
