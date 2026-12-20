@@ -48,11 +48,8 @@ export function ChartCard({
   const [asTable, setAsTable] = useState(false)
   return (
     <section className="flex flex-col rounded-2xl border border-line p-5 sm:p-6">
-      <div className="mb-5 flex items-start justify-between gap-4">
-        <div>
-          <h3 className="text-[15px] font-bold">{title}</h3>
-          <p className="mt-0.5 text-[13px] text-muted">{subtitle}</p>
-        </div>
+      <div className="mb-5 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4">
+        <h3 className="text-[15px] font-bold">{title}</h3>
         <div className="flex shrink-0 rounded-full border border-line p-0.5 text-xs font-semibold" role="group" aria-label={`${title} view`}>
           {(['Chart', 'Table'] as const).map((v) => {
             const on = (v === 'Table') === asTable
@@ -69,6 +66,7 @@ export function ChartCard({
             )
           })}
         </div>
+        <p className="col-span-2 mt-1 text-[13px] text-muted">{subtitle}</p>
       </div>
       <div className="flex-1">{asTable ? table : children}</div>
     </section>
@@ -196,7 +194,7 @@ export function TypeBars({ data }: { data: TypeAverage[] }) {
   const [hover, setHover] = useState<string | null>(null)
   const weakest = data.length > 1 ? data.reduce((a, b) => (b.average < a.average ? b : a)) : null
   return (
-    <ul className="flex flex-col gap-4" aria-label="Average score by question type">
+    <ul className="flex h-full flex-col justify-center gap-5 pb-2" aria-label="Average score by question type">
       {data.map((d) => (
         <li
           key={d.type}

@@ -30,9 +30,9 @@ export function AppShell({
     <div className="min-h-screen bg-white">
       <header className="border-b border-line">
         <div className="mx-auto flex h-16 max-w-[1100px] items-center justify-between gap-6 px-6 sm:px-8">
-          <div className="flex items-center gap-10">
+          <div className="flex items-center gap-6 sm:gap-10">
             <a href="#/" aria-label="AI Mock Interview, dashboard">
-              <Logo />
+              <Logo compact />
             </a>
             <nav className="flex gap-7">
               {link('dashboard', '#/', 'Dashboard')}
@@ -49,12 +49,11 @@ export function AppShell({
 
 export function PageHeader({ title, subtitle, action }: { title: ReactNode; subtitle?: ReactNode; action?: ReactNode }) {
   return (
-    <div className="flex flex-wrap items-end justify-between gap-6">
-      <div className="min-w-0">
-        <h1 className="text-[32px] leading-tight font-bold tracking-[-0.035em] break-words sm:text-[40px]">{title}</h1>
-        {subtitle && <p className="mt-2.5 text-base text-muted">{subtitle}</p>}
-      </div>
-      {action}
+    <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-6 gap-y-4">
+      <h1 className="text-[32px] leading-tight font-bold tracking-[-0.035em] break-words sm:text-[40px]">{title}</h1>
+      {/* The action lines up with the title, not with the block as a whole. */}
+      {action && <div className="col-span-2 row-start-3 sm:col-span-1 sm:col-start-2 sm:row-start-1">{action}</div>}
+      {subtitle && <p className="col-span-2 row-start-2 -mt-2 text-base text-muted sm:col-span-1">{subtitle}</p>}
     </div>
   )
 }

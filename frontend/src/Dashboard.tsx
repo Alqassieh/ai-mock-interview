@@ -115,7 +115,7 @@ export default function Dashboard({ user, onSessionExpired }: { user: User; onSe
 
       <section
         aria-label="Your stats"
-        className="mt-12 grid grid-cols-2 gap-x-6 gap-y-8 border-t border-line pt-8 md:grid-cols-4"
+        className="mt-10 grid grid-cols-2 gap-x-6 gap-y-8 border-t border-line pt-8 md:grid-cols-4"
       >
         {stats.map((s) => (
           <div key={s.label}>
@@ -131,11 +131,11 @@ export default function Dashboard({ user, onSessionExpired }: { user: User; onSe
 
       {interviews && trend.length > 0 && (
         <section className="mt-14">
-          <h2 className="mb-4 text-xl font-bold tracking-[-0.02em]">Your progress</h2>
+          <h2 className="mb-5 text-xl font-bold tracking-[-0.02em]">Your progress</h2>
           <div className="grid gap-5 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
             <ChartCard
               title="Score over time"
-              subtitle={trend.length > 1 ? 'Overall score of each completed interview, out of 10' : 'Finish another interview to see your trend'}
+              subtitle={trend.length > 1 ? 'Overall score per interview, out of 10' : 'Finish another interview to see your trend'}
               table={
                 <table className={tableClass}>
                   <thead>
@@ -157,7 +157,7 @@ export default function Dashboard({ user, onSessionExpired }: { user: User; onSe
             </ChartCard>
             <ChartCard
               title="By question type"
-              subtitle="Average score across your recent interviews"
+              subtitle="Average across recent interviews"
               table={
                 <table className={tableClass}>
                   <thead>
@@ -189,8 +189,8 @@ export default function Dashboard({ user, onSessionExpired }: { user: User; onSe
         </section>
       )}
 
-      <section className="mt-16">
-        <h2 className="mb-4 text-xl font-bold tracking-[-0.02em]">Your interviews</h2>
+      <section className="mt-14">
+        <h2 className="mb-5 text-xl font-bold tracking-[-0.02em]">Your interviews</h2>
 
         {error && <Alert onRetry={() => { setError(null); setAttempt((a) => a + 1) }}>{error}</Alert>}
 

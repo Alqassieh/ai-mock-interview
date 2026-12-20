@@ -21,11 +21,11 @@ export function LogoMark({ size = 28, className = '' }: { size?: number; classNa
   )
 }
 
-export function Logo({ size = 28 }: { size?: number }) {
+export function Logo({ size = 28, compact = false }: { size?: number; compact?: boolean }) {
   return (
     <span className="flex items-center gap-2.5">
       <LogoMark size={size} />
-      <span className="text-[16px] font-bold tracking-tight text-ink">
+      <span className={`text-[16px] font-bold tracking-tight whitespace-nowrap text-ink ${compact ? 'hidden sm:inline' : ''}`}>
         <span className="text-brand">AI</span> Mock Interview
       </span>
     </span>
