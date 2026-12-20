@@ -1,5 +1,6 @@
 using System.Text.Json;
 using MockInterview.Api.Data;
+using MockInterview.Api.Jobs;
 using MockInterview.Api.Llm;
 
 namespace MockInterview.Api.Interviews;
@@ -11,6 +12,9 @@ public record PlannedTopic(string Question, QuestionType Type, string KeyAnswer,
 
 public record InterviewPlan(PlannedTopic[] Topics);
 
+/// <summary>The description of the job to practice for, compared with the resume.</summary>
+public record JobContext(string Description, string[] MatchedSkills, string[] MissingSkills);
+
 public class InterviewGenerator(StructuredLlm llm)
 {
     public const int TopicCount = 7;
@@ -18,21 +22,29 @@ public class InterviewGenerator(StructuredLlm llm)
     /// <summary>The most questions an interview can have, including follow-ups.</summary>
     public const int MaxQuestionCount = 10;
 
-    public Task<CvAnalysis> AnalyzeResumeAsync(string resumeText, string jobTitle) =>
-        llm.GenerateAsync<CvAnalysis>(
-            "cv-analyzer",
-            new Dictionary<string, string> { ["resumeText"] = resumeText, ["jobTitle"] = jobTitle },
-            Validate);
+    /// <param name="job">Null if only the job title is known.</param>
+    public Task<CvAnalysis> AnalyzeResumeAsync(string resumeText, string jobTitle, JobContext? job) =>
+        llm.GenerateAsync<CvAnalysis>("cv-analyzer", GetValues(resumeText, jobTitle, job), Validate);
 
-    public async Task<PlannedTopic[]> PlanAsync(CvAnalysis analysis, string jobTitle)
+    /// <summary>Plans the topics: from the job description if there is one, otherwise typical for the job title.</summary>
+    public async Task<PlannedTopic[]> PlanAsync(
+        CvAnalysis analysis, string resumeText, string jobTitle, JobContext? job)
     {
-        var analysisJson = JsonSerializer.Serialize(analysis, StructuredLlm.JsonOptions);
+        var values = GetValues(resumeText, jobTitle, job);
+        values["analysis"] = JsonSerializer.Serialize(analysis, StructuredLlm.JsonOptions);
         var plan = await llm.GenerateAsync<InterviewPlan>(
-            "interview-planner",
-            new Dictionary<string, string> { ["analysis"] = analysisJson, ["jobTitle"] = jobTitle },
-            Validate);
+            job is null ? "interview-planner" : "job-interview-planner", values, Validate);
         return plan.Topics;
     }
+
+    private static Dictionary<string, string> GetValues(string resumeText, string jobTitle, JobContext? job) => new()
+    {
+        ["resumeText"] = resumeText,
+        ["jobTitle"] = jobTitle,
+        ["jobDescription"] = job?.Description ?? JobText.None,
+        ["matchedSkills"] = JobText.List(job?.MatchedSkills ?? []),
+        ["missingSkills"] = JobText.List(job?.MissingSkills ?? []),
+    };
 
     private static void Validate(CvAnalysis analysis)
     {

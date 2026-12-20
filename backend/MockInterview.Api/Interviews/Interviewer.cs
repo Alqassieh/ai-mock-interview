@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using MockInterview.Api.Data;
+using MockInterview.Api.Jobs;
 using MockInterview.Api.Llm;
 
 namespace MockInterview.Api.Interviews;
@@ -59,6 +60,7 @@ public class Interviewer(StructuredLlm llm, ILogger<Interviewer> logger)
                 new Dictionary<string, string>
                 {
                     ["jobTitle"] = interview.JobTitle,
+                    ["jobDescription"] = interview.JobDescription ?? JobText.None,
                     ["analysis"] = interview.AnalysisJson!,
                     ["type"] = question.Type.ToApiName(),
                     ["question"] = question.Text,

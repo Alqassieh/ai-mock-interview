@@ -4,26 +4,35 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using MockInterview.Api.Auth;
 using MockInterview.Api.Data;
+using MockInterview.Api.Jobs;
 using MockInterview.Api.Llm;
+using MockInterview.Api.Resumes;
 
 namespace MockInterview.Api.Interviews;
 
-public record CreateInterviewRequest(Guid ResumeId, string? JobTitle);
+/// <param name="JobId">Takes the title and description from this posting instead of the other two.</param>
+/// <param name="JobDescription">Pasted by the user, optional.</param>
+public record CreateInterviewRequest(
+    Guid ResumeId, string? JobTitle = null, Guid? JobId = null, string? JobDescription = null);
 
-public record InterviewListItem(Guid Id, string JobTitle, string Status, DateTime CreatedAt, int? OverallScore);
+public record InterviewJob(Guid Id, string Company, string Title, string Url);
+
+public record InterviewListItem(
+    Guid Id, string JobTitle, string Status, DateTime CreatedAt, int? OverallScore, InterviewJob? Job);
 
 // Deliberately has no questions: they are only handed out one at a time during the interview.
 // QuestionCount is the maximum: how many follow-ups are asked depends on the answers.
 public record InterviewResponse(
     Guid Id, string JobTitle, string Status, DateTime CreatedAt, CvAnalysis Analysis,
-    int QuestionCount, int SecondsPerQuestion);
+    int QuestionCount, int SecondsPerQuestion, InterviewJob? Job);
 
 public record QuestionResult(
     int Order, string Type, string Text, string Answer, bool TimedOut, int Score, string Feedback,
     string[] Strengths, string[] Missing, string KeyAnswer, int TopicIndex, bool IsFollowUp);
 
 public record InterviewResults(
-    Guid Id, string JobTitle, DateTime CreatedAt, InterviewSummary Summary, QuestionResult[] Questions);
+    Guid Id, string JobTitle, DateTime CreatedAt, InterviewSummary Summary, QuestionResult[] Questions,
+    InterviewJob? Job);
 
 public static class InterviewEndpoints
 {
@@ -43,13 +52,37 @@ public static class InterviewEndpoints
     // Doesn't stop when the client disconnects: the AI calls are already paid for, so the result is saved anyway.
     private static async Task<IResult> Create(
         CreateInterviewRequest request, ClaimsPrincipal principal, AppDbContext db, InterviewGenerator generator,
-        IOptions<InterviewOptions> options, ILogger<InterviewGenerator> logger)
+        ResumeProfiles profiles, IOptions<InterviewOptions> options, ILogger<InterviewGenerator> logger)
     {
-        // Also turns line breaks and tabs into spaces.
-        var jobTitle = string.Join(' ', (request.JobTitle ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        Job? job = null;
+        if (request.JobId is { } jobId)
+        {
+            job = await db.Jobs.AsNoTracking().SingleOrDefaultAsync(job => job.Id == jobId);
+            if (job is null)
+            {
+                return ApiResults.Error("This job was not found. It may have been taken down.", StatusCodes.Status404NotFound);
+            }
+        }
+
+        var jobTitle = CleanTitle(job?.Title ?? request.JobTitle ?? "");
+        if (job is not null && jobTitle.Length > MaxJobTitleLength)
+        {
+            jobTitle = jobTitle[..(MaxJobTitleLength - 1)].TrimEnd() + "…";
+        }
+
         if (jobTitle.Length is 0 or > MaxJobTitleLength || jobTitle.Any(char.IsControl))
         {
             return ApiResults.Error($"Enter a job title of at most {MaxJobTitleLength} characters.", StatusCodes.Status400BadRequest);
+        }
+
+        var description = job is not null
+            ? JobText.Shorten(job.DescriptionText)
+            : HtmlText.Clean(request.JobDescription ?? "");
+        if (description.Length > JobText.MaxDescriptionLength)
+        {
+            return ApiResults.Error(
+                $"The job description is longer than {JobText.MaxDescriptionLength:N0} characters.",
+                StatusCodes.Status400BadRequest);
         }
 
         var userId = principal.GetUserId();
@@ -67,6 +100,8 @@ public static class InterviewEndpoints
             UserId = userId,
             ResumeId = request.ResumeId,
             JobTitle = jobTitle,
+            JobId = job?.Id,
+            JobDescription = description == "" ? null : description,
             Status = InterviewStatus.Generating,
             CreatedAt = DateTime.UtcNow,
         };
@@ -78,8 +113,16 @@ public static class InterviewEndpoints
 
         try
         {
-            var analysis = await generator.AnalyzeResumeAsync(resumeText, jobTitle);
-            var topics = await generator.PlanAsync(analysis, jobTitle);
+            JobContext? context = null;
+            if (interview.JobDescription is not null)
+            {
+                var asked = job?.Skills ?? SkillCatalog.Find($"{jobTitle}\n{description}");
+                var known = (await profiles.GetAsync(request.ResumeId, resumeText)).Skills;
+                context = new JobContext(interview.JobDescription, [.. asked.Intersect(known)], [.. asked.Except(known)]);
+            }
+
+            var analysis = await generator.AnalyzeResumeAsync(resumeText, jobTitle, context);
+            var topics = await generator.PlanAsync(analysis, resumeText, jobTitle, context);
 
             interview.AnalysisJson = JsonSerializer.Serialize(analysis, StructuredLlm.JsonOptions);
             interview.Questions = [.. topics.Select((topic, index) => new Question
@@ -118,7 +161,8 @@ public static class InterviewEndpoints
         return db.Interviews
             .Where(i => i.UserId == userId && i.AnalysisJson != null)
             .OrderByDescending(i => i.CreatedAt)
-            .Select(i => new InterviewListItem(i.Id, i.JobTitle, i.Status.ToApiName(), i.CreatedAt, i.OverallScore))
+            .Select(i => new InterviewListItem(i.Id, i.JobTitle, i.Status.ToApiName(), i.CreatedAt, i.OverallScore,
+                i.Job == null ? null : new InterviewJob(i.Job.Id, i.Job.Company.Name, i.Job.Title, i.Job.Url)))
             .ToListAsync();
     }
 
@@ -133,6 +177,7 @@ public static class InterviewEndpoints
     {
         var userId = principal.GetUserId();
         var interview = await db.Interviews.AsNoTracking()
+            .Include(i => i.Job!.Company)
             .SingleOrDefaultAsync(i => i.Id == id && i.UserId == userId && i.AnalysisJson != null);
         if (interview is null)
         {
@@ -156,7 +201,8 @@ public static class InterviewEndpoints
             JsonSerializer.Deserialize<InterviewSummary>(interview.SummaryJson!, StructuredLlm.JsonOptions)!,
             [.. questions.Select(q => new QuestionResult(
                 q.Order, q.Type.ToApiName(), q.Text, q.Answer!.Text, q.Answer.TimedOut, q.Answer.Score!.Value,
-                q.Answer.Feedback!, q.Answer.Strengths, q.Answer.Missing, q.KeyAnswer, q.TopicIndex, q.IsFollowUp))]));
+                q.Answer.Feedback!, q.Answer.Strengths, q.Answer.Missing, q.KeyAnswer, q.TopicIndex, q.IsFollowUp))],
+            GetJob(interview)));
     }
 
     /// <summary>Saves the interview unless the user reached the daily limit.</summary>
@@ -184,6 +230,7 @@ public static class InterviewEndpoints
         AppDbContext db, Guid id, Guid userId, InterviewOptions options)
     {
         var interview = await db.Interviews.AsNoTracking()
+            .Include(i => i.Job!.Company)
             .SingleOrDefaultAsync(i => i.Id == id && i.UserId == userId && i.AnalysisJson != null);
         return interview is null
             ? null
@@ -194,6 +241,15 @@ public static class InterviewEndpoints
                 interview.CreatedAt,
                 JsonSerializer.Deserialize<CvAnalysis>(interview.AnalysisJson!, StructuredLlm.JsonOptions)!,
                 InterviewGenerator.MaxQuestionCount,
-                options.SecondsPerQuestion);
+                options.SecondsPerQuestion,
+                GetJob(interview));
     }
+
+    private static InterviewJob? GetJob(Interview interview) => interview.Job is { } job
+        ? new InterviewJob(job.Id, job.Company.Name, job.Title, job.Url)
+        : null;
+
+    /// <summary>Turns line breaks, tabs and repeated spaces into single spaces.</summary>
+    private static string CleanTitle(string title) =>
+        string.Join(' ', title.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 }

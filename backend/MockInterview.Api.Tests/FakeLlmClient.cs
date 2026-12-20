@@ -92,7 +92,7 @@ public class FakeLlmClient : ILlmClient
         return Task.FromResult(request.PromptName switch
         {
             "cv-analyzer" => Analysis(),
-            "interview-planner" => Plan(),
+            "interview-planner" or "job-interview-planner" => Plan(),
             "interviewer" => Interviewer(),
             "answer-evaluator" => Evaluation(request),
             "interview-summary" => Summary(),

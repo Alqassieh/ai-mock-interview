@@ -31,6 +31,14 @@ public class Interview
     public Guid? ResumeId { get; set; }
 
     public required string JobTitle { get; set; }
+
+    // Null if the interview isn't for a posting, or if that was deleted.
+    public Guid? JobId { get; set; }
+    public Job? Job { get; set; }
+
+    /// <summary>The posting's description or one the user pasted, as it was when the interview was created.</summary>
+    public string? JobDescription { get; set; }
+
     public InterviewStatus Status { get; set; }
     public DateTime CreatedAt { get; set; }
 

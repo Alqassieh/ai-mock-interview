@@ -48,6 +48,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         {
             interview.HasOne<User>().WithMany().HasForeignKey(i => i.UserId);
             interview.HasOne<Resume>().WithMany().HasForeignKey(i => i.ResumeId).OnDelete(DeleteBehavior.SetNull);
+            interview.HasOne(i => i.Job).WithMany().HasForeignKey(i => i.JobId).OnDelete(DeleteBehavior.SetNull);
             interview.HasIndex(i => new { i.UserId, i.CreatedAt });
             interview.Property(i => i.JobTitle).HasMaxLength(100);
             interview.Property(i => i.Status).HasConversion<string>();

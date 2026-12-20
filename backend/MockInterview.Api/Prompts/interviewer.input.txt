@@ -2,6 +2,10 @@
 {{jobTitle}}
 </job-title-{{boundary}}>
 
+<job-description-{{boundary}}>
+{{jobDescription}}
+</job-description-{{boundary}}>
+
 <analysis-{{boundary}}>
 {{analysis}}
 </analysis-{{boundary}}>

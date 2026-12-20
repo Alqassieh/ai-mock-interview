@@ -84,5 +84,8 @@ public class JobScanner(IServiceScopeFactory scopes, ILogger<JobScanner> logger)
     }
 
     public static Task<int> DeleteUnseenAsync(AppDbContext db, DateTime now, CancellationToken cancellationToken) =>
-        db.Jobs.Where(job => job.LastSeenAt < now - KeepUnseen).ExecuteDeleteAsync(cancellationToken);
+        db.Jobs.Where(job => job.LastSeenAt < now - KeepUnseen)
+            // Interviews show the job they were made for.
+            .Where(job => !db.Interviews.Any(interview => interview.JobId == job.Id))
+            .ExecuteDeleteAsync(cancellationToken);
 }

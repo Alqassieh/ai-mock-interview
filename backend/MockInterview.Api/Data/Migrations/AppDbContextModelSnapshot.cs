@@ -107,6 +107,12 @@ namespace MockInterview.Api.Data.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("JobDescription")
+                        .HasColumnType("text");
+
+                    b.Property<Guid?>("JobId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("JobTitle")
                         .IsRequired()
                         .HasMaxLength(100)
@@ -129,6 +135,8 @@ namespace MockInterview.Api.Data.Migrations
                         .HasColumnType("uuid");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("JobId");
 
                     b.HasIndex("ResumeId");
 
@@ -474,6 +482,11 @@ namespace MockInterview.Api.Data.Migrations
 
             modelBuilder.Entity("MockInterview.Api.Data.Interview", b =>
                 {
+                    b.HasOne("MockInterview.Api.Data.Job", "Job")
+                        .WithMany()
+                        .HasForeignKey("JobId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("MockInterview.Api.Data.Resume", null)
                         .WithMany()
                         .HasForeignKey("ResumeId")
@@ -484,6 +497,8 @@ namespace MockInterview.Api.Data.Migrations
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.Navigation("Job");
                 });
 
             modelBuilder.Entity("MockInterview.Api.Data.Job", b =>
