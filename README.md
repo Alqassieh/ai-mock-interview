@@ -1,6 +1,6 @@
 # AI Mock Interview
 
-AI Mock Interview is a web app for practising job interviews with an AI interviewer. It is built with an ASP.NET Core Web API (.NET 10), a React + TypeScript frontend, and PostgreSQL. So far it has sign-in with Google or email and password, optional two-step verification by email, resume upload with text extraction, and timed mock interviews: the AI analyzes the resume for a job title, asks up to 10 matching questions, with follow-ups that depend on the answers, and evaluates them.
+AI Mock Interview is a web app for practising job interviews with an AI interviewer. It is built with an ASP.NET Core Web API (.NET 10), a React + TypeScript frontend, and PostgreSQL. So far it has sign-in with Google or email and password, a code by email for every password login, resume upload with text extraction, and timed mock interviews: the AI analyzes the resume for a job title, asks up to 10 matching questions, with follow-ups that depend on the answers, and evaluates them.
 
 ## Google Cloud setup
 
@@ -132,21 +132,20 @@ Users sign in with Google or with an email address and password. Either way the 
 
 | Endpoint | Result |
 | --- | --- |
-| `POST /api/auth/register` | Creates an account from `{ name, email, password }` and signs in; 409 if the email is taken |
-| `POST /api/auth/login` | Signs in with `{ email, password }`; with two-step verification on, emails a code and returns `{ twoFactorRequired, maskedEmail }` instead |
-| `POST /api/auth/google` | Signs in with `{ idToken }`; 401 if the token is invalid |
+| `POST /api/auth/register` | Starts a sign-up with `{ name, email, password }`: emails a code and returns `{ codeRequired, purpose: "verifyEmail", maskedEmail }` |
+| `POST /api/auth/login` | Checks `{ email, password }`, emails a code and returns the same with purpose `"login"`; on a remembered device, signs in and returns the user |
+| `POST /api/auth/code/verify` | Finishes either one with `{ code, rememberDevice }` and returns the user; 401 if the code is wrong, 410 if it expired |
+| `POST /api/auth/code/resend` | Emails a new code, at most once a minute; 204, or 410 if there is nothing to finish |
+| `POST /api/auth/devices/forget` | Forgets all remembered devices of the user; 204 |
+| `POST /api/auth/google` | Signs in with `{ idToken }`, without a code; 401 if the token is invalid, 403 if Google hasn't verified the email |
 | `GET /api/auth/me` | The current user, or 401 |
 | `POST /api/auth/logout` | Ends the session; 204 |
-| `POST /api/auth/2fa/verify` | Finishes signing in with `{ code }` or `{ backupCode }`; 401 if wrong, 410 if the sign-in expired |
-| `POST /api/auth/2fa/resend` | Emails a new code, at most once a minute; 204 |
-| `POST /api/auth/2fa/email/start` | Emails a code to turn two-step verification on; 204 |
-| `POST /api/auth/2fa/email/confirm` | Turns it on with `{ code }` and returns 10 backup codes, shown only this once |
-| `POST /api/auth/2fa/disable` | Turns it off with `{ password }`; 204 |
 
-- Passwords, emailed codes and backup codes are stored only as Argon2id hashes.
-- Emailed codes expire after 10 minutes, work once, and stop working after 5 tries.
-- `register`, `login`, `2fa/verify`, `2fa/email/start` and `2fa/disable` each allow 5 requests per minute per IP address. Behind a reverse proxy (including the Vite dev server) everyone shares the proxy's address, so a deployment needs ASP.NET Core's forwarded headers middleware.
-- Signing in with Google links to an existing account with the same email if Google has verified that email. Google sign-in doesn't ask for an emailed code.
+- Accounts are only created once the emailed code is entered, so every email address is verified. Signing in with Google links to an existing account with the same email.
+- Signing up with an email that already has an account gets the same response, and the owner gets an email about it instead of a code. Nobody can find out this way who has an account.
+- Passwords and emailed codes are stored only as Argon2id hashes. Codes expire after 10 minutes, work once, and stop working after 5 tries.
+- With `rememberDevice`, the browser gets a random token in a `device` cookie and skips the code for 30 days. Only the token's hash is stored. Code that changes a password must also call `RememberedDevices.ForgetAllAsync`.
+- `register`, `login`, `code/verify` and `code/resend` each allow 5 requests per minute per IP address. Behind a reverse proxy (including the Vite dev server) everyone shares the proxy's address, so a deployment needs ASP.NET Core's forwarded headers middleware.
 
 Safari does not accept `Secure` cookies on `http://localhost`, so use Chrome, Edge or Firefox there.
 
@@ -212,8 +211,8 @@ Resume text, job title, analysis and answers are untrusted. Keep them inside the
 │   ├── dotnet-tools.json           # Pins the dotnet-ef CLI
 │   ├── MockInterview.Api/          # Web API
 │   │   ├── Program.cs              # Configuration, cookies, CORS and health endpoint
-│   │   ├── Auth/                   # Sign-in, two-step verification, hashing and rate limit
-│   │   ├── Email/                  # IEmailSender, SMTP and the code email
+│   │   ├── Auth/                   # Sign-in, emailed codes, remembered devices and rate limit
+│   │   ├── Email/                  # IEmailSender, SMTP and the sign-in emails
 │   │   ├── Interviews/             # Interview endpoints, AI output validation and background evaluation
 │   │   ├── Llm/                    # ILlmClient, the Gemini client and prompt loading
 │   │   ├── Prompts/                # Prompts and output schemas

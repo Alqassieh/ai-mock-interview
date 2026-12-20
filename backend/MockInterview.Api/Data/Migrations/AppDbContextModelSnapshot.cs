@@ -66,52 +66,6 @@ namespace MockInterview.Api.Data.Migrations
                     b.ToTable("Answers");
                 });
 
-            modelBuilder.Entity("MockInterview.Api.Data.BackupCode", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
-
-                    b.Property<string>("CodeHash")
-                        .IsRequired()
-                        .HasColumnType("text");
-
-                    b.Property<Guid>("UserId")
-                        .HasColumnType("uuid");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("UserId");
-
-                    b.ToTable("BackupCodes");
-                });
-
-            modelBuilder.Entity("MockInterview.Api.Data.EmailCode", b =>
-                {
-                    b.Property<Guid>("UserId")
-                        .HasColumnType("uuid");
-
-                    b.Property<string>("Purpose")
-                        .HasColumnType("text");
-
-                    b.Property<int>("Attempts")
-                        .HasColumnType("integer");
-
-                    b.Property<string>("CodeHash")
-                        .IsRequired()
-                        .HasColumnType("text");
-
-                    b.Property<DateTime>("ExpiresAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<DateTime>("SentAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.HasKey("UserId", "Purpose");
-
-                    b.ToTable("EmailCodes");
-                });
-
             modelBuilder.Entity("MockInterview.Api.Data.Interview", b =>
                 {
                     b.Property<Guid>("Id")
@@ -152,6 +106,50 @@ namespace MockInterview.Api.Data.Migrations
                     b.HasIndex("UserId", "CreatedAt");
 
                     b.ToTable("Interviews");
+                });
+
+            modelBuilder.Entity("MockInterview.Api.Data.PendingSignIn", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("CodeHash")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Email")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Name")
+                        .HasColumnType("text");
+
+                    b.Property<string>("PasswordHash")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Purpose")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("SentAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ExpiresAt");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("PendingSignIns");
                 });
 
             modelBuilder.Entity("MockInterview.Api.Data.Question", b =>
@@ -199,6 +197,30 @@ namespace MockInterview.Api.Data.Migrations
                         .IsUnique();
 
                     b.ToTable("Questions");
+                });
+
+            modelBuilder.Entity("MockInterview.Api.Data.RememberedDevice", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<byte[]>("TokenHash")
+                        .IsRequired()
+                        .HasColumnType("bytea");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId", "TokenHash")
+                        .IsUnique();
+
+                    b.ToTable("RememberedDevices");
                 });
 
             modelBuilder.Entity("MockInterview.Api.Data.Resume", b =>
@@ -257,9 +279,6 @@ namespace MockInterview.Api.Data.Migrations
                     b.Property<string>("PictureUrl")
                         .HasColumnType("text");
 
-                    b.Property<bool>("TwoFactorEnabled")
-                        .HasColumnType("boolean");
-
                     b.HasKey("Id");
 
                     b.HasIndex("Email")
@@ -282,24 +301,6 @@ namespace MockInterview.Api.Data.Migrations
                     b.Navigation("Question");
                 });
 
-            modelBuilder.Entity("MockInterview.Api.Data.BackupCode", b =>
-                {
-                    b.HasOne("MockInterview.Api.Data.User", null)
-                        .WithMany()
-                        .HasForeignKey("UserId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("MockInterview.Api.Data.EmailCode", b =>
-                {
-                    b.HasOne("MockInterview.Api.Data.User", null)
-                        .WithMany()
-                        .HasForeignKey("UserId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-                });
-
             modelBuilder.Entity("MockInterview.Api.Data.Interview", b =>
                 {
                     b.HasOne("MockInterview.Api.Data.Resume", null)
@@ -314,6 +315,14 @@ namespace MockInterview.Api.Data.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("MockInterview.Api.Data.PendingSignIn", b =>
+                {
+                    b.HasOne("MockInterview.Api.Data.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade);
+                });
+
             modelBuilder.Entity("MockInterview.Api.Data.Question", b =>
                 {
                     b.HasOne("MockInterview.Api.Data.Interview", null)
@@ -326,6 +335,15 @@ namespace MockInterview.Api.Data.Migrations
                         .WithMany()
                         .HasForeignKey("ParentQuestionId")
                         .OnDelete(DeleteBehavior.Cascade);
+                });
+
+            modelBuilder.Entity("MockInterview.Api.Data.RememberedDevice", b =>
+                {
+                    b.HasOne("MockInterview.Api.Data.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("MockInterview.Api.Data.Resume", b =>

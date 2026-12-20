@@ -4,7 +4,6 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.EntityFrameworkCore;
 using MockInterview.Api.Data;
-using Npgsql;
 
 namespace MockInterview.Api.Auth;
 
@@ -15,9 +14,7 @@ public record RegisterRequest(string? Name, string? Email, string? Password);
 public record LoginRequest(string? Email, string? Password);
 
 public record UserResponse(
-    Guid Id, string Email, string Name, string? PictureUrl, bool HasPassword, bool HasGoogle, bool TwoFactorEnabled);
-
-public record TwoFactorChallenge(bool TwoFactorRequired, string MaskedEmail);
+    Guid Id, string Email, string Name, string? PictureUrl, bool HasPassword, bool HasGoogle);
 
 public static class AuthEndpoints
 {
@@ -36,8 +33,8 @@ public static class AuthEndpoints
         auth.MapPost("/logout", Logout);
     }
 
-    public static ClaimsPrincipal CreatePrincipal(User user, string scheme) =>
-        new(new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, user.Id.ToString())], scheme));
+    public static ClaimsPrincipal CreatePrincipal(Guid id, string scheme) =>
+        new(new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, id.ToString())], scheme));
 
     /// <summary>Saves the user with a new login time, sets the session cookie and returns the user.</summary>
     public static async Task<IResult> StartSession(User user, AppDbContext db, TimeProvider time, HttpContext context)
@@ -47,12 +44,17 @@ public static class AuthEndpoints
 
         const string scheme = CookieAuthenticationDefaults.AuthenticationScheme;
         await context.SignInAsync(
-            scheme, CreatePrincipal(user, scheme), new AuthenticationProperties { IsPersistent = true });
+            scheme, CreatePrincipal(user.Id, scheme), new AuthenticationProperties { IsPersistent = true });
         return Results.Ok(ToResponse(user));
     }
 
+    public static IResult EmailTaken() => ApiResults.Error(
+        "An account with this email already exists. Log in instead.", StatusCodes.Status409Conflict);
+
+    // The account is created once the emailed code is entered. If the email already has one, the owner is told by
+    // email, and the response is the same: otherwise anyone could find out who has an account.
     private static async Task<IResult> Register(
-        RegisterRequest request, AppDbContext db, TimeProvider time, HttpContext context)
+        RegisterRequest request, PendingSignIns pendingSignIns, HttpContext context)
     {
         var name = request.Name?.Trim() ?? "";
         var email = NormalizeEmail(request.Email);
@@ -73,34 +75,19 @@ public static class AuthEndpoints
             return Invalid($"The password must be {MinPasswordLength} to {MaxPasswordLength} characters long.");
         }
 
-        if (await db.Users.AnyAsync(u => u.Email == email))
+        var pending = new PendingSignIn
         {
-            return EmailTaken();
-        }
-
-        var user = new User
-        {
+            Purpose = SignInPurpose.VerifyEmail,
             Email = email,
             Name = name,
             PasswordHash = await SecretHasher.HashAsync(password),
-            CreatedAt = time.GetUtcNow().UtcDateTime,
         };
-        db.Users.Add(user);
-
-        try
-        {
-            return await StartSession(user, db, time, context);
-        }
-        // Someone else registered the email since the check above.
-        catch (DbUpdateException e) when (e.InnerException is PostgresException
-            { SqlState: PostgresErrorCodes.UniqueViolation })
-        {
-            return EmailTaken();
-        }
+        return await CodeEndpoints.Challenge(pending, pendingSignIns, context);
     }
 
     private static async Task<IResult> Login(
-        LoginRequest request, TwoFactorService twoFactor, AppDbContext db, TimeProvider time, HttpContext context)
+        LoginRequest request, PendingSignIns pendingSignIns, RememberedDevices devices, AppDbContext db,
+        TimeProvider time, HttpContext context)
     {
         var email = NormalizeEmail(request.Email);
         var password = request.Password ?? "";
@@ -117,9 +104,13 @@ public static class AuthEndpoints
             return WrongCredentials();
         }
 
-        return user.TwoFactorEnabled
-            ? await TwoFactorEndpoints.Challenge(user, twoFactor, context)
-            : await StartSession(user, db, time, context);
+        if (await devices.IsRememberedAsync(user.Id, context.Request))
+        {
+            return await StartSession(user, db, time, context);
+        }
+
+        var pending = new PendingSignIn { Purpose = SignInPurpose.Login, Email = user.Email, UserId = user.Id };
+        return await CodeEndpoints.Challenge(pending, pendingSignIns, context);
     }
 
     private static async Task<IResult> LoginWithGoogle(
@@ -135,6 +126,12 @@ public static class AuthEndpoints
         var user = await db.Users.SingleOrDefaultAsync(u => u.GoogleSubjectId == payload.Subject);
         if (user is null)
         {
+            // Accounts are matched by email, so every account's email has to be verified.
+            if (!payload.EmailVerified)
+            {
+                return ApiResults.Error("Google hasn't verified your email address.", StatusCodes.Status403Forbidden);
+            }
+
             var email = NormalizeEmail(payload.Email);
             user = await db.Users.SingleOrDefaultAsync(u => u.Email == email);
             if (user is null)
@@ -147,8 +144,8 @@ public static class AuthEndpoints
                 };
                 db.Users.Add(user);
             }
-            // Without a verified email this could be anyone, and an account keeps the Google account it has.
-            else if (!payload.EmailVerified || user.GoogleSubjectId is not null)
+            // An account keeps the Google account it has.
+            else if (user.GoogleSubjectId is not null)
             {
                 return EmailTaken();
             }
@@ -186,15 +183,11 @@ public static class AuthEndpoints
 
     private static IResult Invalid(string message) => ApiResults.Error(message, StatusCodes.Status400BadRequest);
 
-    private static IResult EmailTaken() => ApiResults.Error(
-        "An account with this email already exists. Log in instead.", StatusCodes.Status409Conflict);
-
     private static IResult WrongCredentials() => ApiResults.Error(
         "That email and password don't match.", StatusCodes.Status401Unauthorized);
 
     private static UserResponse ToResponse(User user) => new(
         user.Id, user.Email, user.Name, user.PictureUrl,
         HasPassword: user.PasswordHash is not null,
-        HasGoogle: user.GoogleSubjectId is not null,
-        user.TwoFactorEnabled);
+        HasGoogle: user.GoogleSubjectId is not null);
 }

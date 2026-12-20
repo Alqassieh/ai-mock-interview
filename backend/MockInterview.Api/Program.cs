@@ -29,14 +29,15 @@ builder.Services.AddSingleton<IGoogleTokenVerifier>(new GoogleTokenVerifier(goog
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
     .AddCookie(options => ConfigureCookie(options, "session", TimeSpan.FromDays(7)))
-    .AddCookie(TwoFactorEndpoints.PendingScheme, options =>
+    .AddCookie(CodeEndpoints.PendingScheme, options =>
     {
-        ConfigureCookie(options, "2fa_pending", TimeSpan.FromMinutes(10));
+        ConfigureCookie(options, "pending", PendingSignIns.Lifetime);
         options.SlidingExpiration = false;
     });
 builder.Services.AddAuthorization();
 builder.Services.AddAuthRateLimit();
-builder.Services.AddScoped<TwoFactorService>();
+builder.Services.AddScoped<PendingSignIns>();
+builder.Services.AddScoped<RememberedDevices>();
 
 builder.Services.AddOptions<EmailOptions>().BindConfiguration("Email")
     .Validate(options => options.Host != "" && options.Port > 0 && options.From != "",
@@ -83,7 +84,7 @@ app.MapGet("/api/health", async (AppDbContext db, CancellationToken cancellation
             statusCode: StatusCodes.Status503ServiceUnavailable));
 
 app.MapAuthEndpoints();
-app.MapTwoFactorEndpoints();
+app.MapCodeEndpoints();
 app.MapResumeEndpoints();
 app.MapInterviewEndpoints();
 app.MapInterviewSessionEndpoints();

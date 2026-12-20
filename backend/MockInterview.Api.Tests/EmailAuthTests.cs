@@ -1,5 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -44,24 +46,97 @@ public sealed class EmailAuthTests : IClassFixture<ApiFactory>, IAsyncLifetime
     public async Task DisposeAsync()
     {
         await WithDb(db => db.Users.Where(u => u.Email.EndsWith(_domain)).ExecuteDeleteAsync());
+        await WithDb(db => db.PendingSignIns.Where(p => p.Email.EndsWith(_domain)).ExecuteDeleteAsync());
         await _app.DisposeAsync();
     }
 
     [Fact]
-    public async Task Register_then_login()
+    public async Task Signing_up_needs_the_emailed_code()
     {
         var client = CreateClient();
         var register = await Register(client, $"  Olivia@{_domain.ToUpperInvariant()} ");
         Assert.Equal(HttpStatusCode.OK, register.StatusCode);
-        var user = (await register.Content.ReadFromJsonAsync<UserResponse>())!;
-        Assert.Equal(new UserResponse(user.Id, Email, "Olivia", null,
-            HasPassword: true, HasGoogle: false, TwoFactorEnabled: false), user);
+        Assert.Equal(new CodeChallenge(true, "verifyEmail", $"o***@{_domain}"),
+            await register.Content.ReadFromJsonAsync<CodeChallenge>());
+        AssertSecureCookie(register, "pending");
+
+        // Nothing exists yet.
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/auth/me")).StatusCode);
+        Assert.False(await WithDb(db => db.Users.AnyAsync(u => u.Email == Email)));
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Login(CreateClient())).StatusCode);
+
+        var code = _emails.LastCode(Email);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Verify(client, WrongCode(code))).StatusCode);
+        var verify = await Verify(client, code, rememberDevice: true);
+        Assert.Equal(HttpStatusCode.OK, verify.StatusCode);
+        Assert.DoesNotContain(verify.Headers.GetValues("Set-Cookie"), cookie => cookie.StartsWith("device=")); // login only
+        var user = (await verify.Content.ReadFromJsonAsync<UserResponse>())!;
+        Assert.Equal(new UserResponse(user.Id, Email, "Olivia", null, HasPassword: true, HasGoogle: false), user);
         Assert.Equal(user, await client.GetFromJsonAsync<UserResponse>("/api/auth/me"));
 
-        var otherClient = CreateClient();
-        var login = await Login(otherClient);
-        Assert.Equal(HttpStatusCode.OK, login.StatusCode);
-        Assert.Equal(user, await otherClient.GetFromJsonAsync<UserResponse>("/api/auth/me"));
+        // The pending cookie was cleared.
+        Assert.Equal(HttpStatusCode.Gone, (await Verify(client, code)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Me_returns_exactly_the_agreed_fields()
+    {
+        var me = await (await SignUp()).GetFromJsonAsync<Dictionary<string, object?>>("/api/auth/me");
+
+        Assert.Equal(["id", "email", "name", "pictureUrl", "hasPassword", "hasGoogle"], me!.Keys);
+    }
+
+    [Fact]
+    public async Task Signing_up_with_a_registered_email_looks_the_same_but_never_works()
+    {
+        await SignUp();
+        var newEmail = $"other@{_domain}"; // same first letter, so the masked emails match
+        var (known, unknown) = (CreateClient(), CreateClient());
+
+        var knownResponse = await Register(known, Email.ToUpperInvariant());
+        var unknownResponse = await Register(unknown, newEmail);
+        Assert.Equal(unknownResponse.StatusCode, knownResponse.StatusCode);
+        Assert.Equal(await Body(unknownResponse), await Body(knownResponse));
+        Assert.Equal(CookieShape(unknownResponse), CookieShape(knownResponse));
+
+        // The owner is told, without a code.
+        Assert.Contains("Someone tried to sign up", _emails.Last(Email));
+        Assert.Equal("", _emails.LastCode(Email));
+
+        // The second step doesn't give it away either.
+        var wrong = WrongCode(_emails.LastCode(newEmail));
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Verify(unknown, wrong)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Verify(known, wrong)).StatusCode);
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await Resend(unknown)).StatusCode);
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await Resend(known)).StatusCode);
+        _time.Advance(TimeSpan.FromSeconds(61));
+        Assert.Equal(HttpStatusCode.NoContent, (await Resend(unknown)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await Resend(known)).StatusCode);
+        Assert.Equal("", _emails.LastCode(Email));
+
+        static string CookieShape(HttpResponseMessage response) => Regex.Replace(
+            Assert.Single(response.Headers.GetValues("Set-Cookie")), "=[^;]+|expires=[^;]+", "");
+    }
+
+    [Fact]
+    public async Task Someone_else_signing_up_with_the_email_cannot_set_the_password()
+    {
+        var (owner, attacker) = (CreateClient(), CreateClient());
+        await Register(owner);
+        var ownersCode = _emails.LastCode(Email);
+        await Register(attacker, password: "attacker password");
+        var attackersCode = _emails.LastCode(Email); // also sent to the owner
+
+        if (ownersCode != attackersCode) // one in a million
+        {
+            Assert.Equal(HttpStatusCode.Unauthorized, (await Verify(owner, attackersCode)).StatusCode);
+        }
+
+        Assert.Equal(HttpStatusCode.OK, (await Verify(owner, ownersCode)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await Verify(attacker, attackersCode)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Login(CreateClient())).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized,
+            (await Login(CreateClient(), password: "attacker password")).StatusCode);
     }
 
     [Theory]
@@ -93,7 +168,7 @@ public sealed class EmailAuthTests : IClassFixture<ApiFactory>, IAsyncLifetime
     [Fact]
     public async Task Wrong_password_and_unknown_email_return_the_same_401()
     {
-        await Register(CreateClient());
+        await SignUp();
         var client = CreateClient();
 
         var wrongPassword = await Login(client, password: "wrong password");
@@ -106,60 +181,93 @@ public sealed class EmailAuthTests : IClassFixture<ApiFactory>, IAsyncLifetime
     }
 
     [Fact]
-    public async Task Duplicate_email_returns_409()
+    public async Task Every_login_needs_the_emailed_code()
     {
-        await Register(CreateClient());
-
-        var response = await Register(CreateClient(), Email.ToUpperInvariant());
-
-        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
-        Assert.Equal("An account with this email already exists. Log in instead.", await Detail(response));
-    }
-
-    [Fact]
-    public async Task Two_factor_login_needs_the_emailed_code()
-    {
-        await RegisterWithTwoFactor();
+        await SignUp();
         var client = CreateClient();
+        for (var i = 0; i < 2; i++)
+        {
+            var login = await Login(client);
+            Assert.Equal(HttpStatusCode.OK, login.StatusCode);
+            Assert.Equal(new CodeChallenge(true, "login", $"o***@{_domain}"),
+                await login.Content.ReadFromJsonAsync<CodeChallenge>());
+            AssertSecureCookie(login, "pending");
+            Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/auth/me")).StatusCode);
 
-        var login = await Login(client);
-        Assert.Equal(HttpStatusCode.OK, login.StatusCode);
-        Assert.Equal(new TwoFactorChallenge(true, $"o***@{_domain}"),
-            await login.Content.ReadFromJsonAsync<TwoFactorChallenge>());
-        var cookie = Assert.Single(login.Headers.GetValues("Set-Cookie")).ToLowerInvariant();
-        Assert.StartsWith("2fa_pending=", cookie);
-        Assert.Contains("httponly", cookie);
-        Assert.Contains("secure", cookie);
-        Assert.Contains("samesite=strict", cookie);
-        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/auth/me")).StatusCode);
-
-        var code = _emails.LastCode(Email);
-        var verify = await Verify(client, code);
-        Assert.Equal(HttpStatusCode.OK, verify.StatusCode);
-        Assert.True((await verify.Content.ReadFromJsonAsync<UserResponse>())!.TwoFactorEnabled);
-        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/auth/me")).StatusCode);
-
-        // The pending cookie was cleared.
-        Assert.Equal(HttpStatusCode.Gone, (await Verify(client, code)).StatusCode);
+            var verify = await Verify(client, _emails.LastCode(Email));
+            Assert.Equal(HttpStatusCode.OK, verify.StatusCode);
+            Assert.DoesNotContain(verify.Headers.GetValues("Set-Cookie"), cookie => cookie.StartsWith("device="));
+            Assert.Equal(await verify.Content.ReadFromJsonAsync<UserResponse>(),
+                await client.GetFromJsonAsync<UserResponse>("/api/auth/me"));
+            await client.PostAsync("/api/auth/logout", null);
+        }
     }
 
     [Fact]
-    public async Task Emailed_code_works_once()
+    public async Task A_remembered_device_skips_the_code_until_it_expires()
     {
-        await RegisterWithTwoFactor();
+        await SignUp();
+        var client = CreateClient();
+        AssertSecureCookie(await RememberDevice(client), "device");
+        await client.PostAsync("/api/auth/logout", null);
+
+        var sent = _emails.Count;
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Login(client, password: "wrong password")).StatusCode);
+        var login = await Login(client);
+        Assert.Equal(Email, (await login.Content.ReadFromJsonAsync<UserResponse>())!.Email);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/auth/me")).StatusCode);
+        Assert.Equal(sent, _emails.Count);
+
+        // Only this browser is remembered, and only for this user.
+        await AssertNeedsCode(CreateClient());
+        var otherEmail = $"paul@{_domain}";
+        await SignUp(otherEmail);
+        await AssertNeedsCode(client, otherEmail);
+
+        // The server checks the 30 days itself.
+        var now = DateTime.UtcNow;
+        var expiresAt = await WithDb(db => db.RememberedDevices
+            .Where(d => db.Users.Any(u => u.Id == d.UserId && u.Email == Email)).Select(d => d.ExpiresAt).SingleAsync());
+        Assert.InRange(expiresAt, now.AddDays(29.9), now.AddDays(30.1));
+        await WithDb(db => db.RememberedDevices
+            .Where(d => db.Users.Any(u => u.Id == d.UserId && u.Email == Email))
+            .ExecuteUpdateAsync(set => set.SetProperty(d => d.ExpiresAt, now.AddMinutes(-1))));
+        await AssertNeedsCode(client);
+    }
+
+    [Fact]
+    public async Task Forgetting_devices_makes_all_of_them_need_a_code_again()
+    {
+        var signedIn = await SignUp();
         var (first, second) = (CreateClient(), CreateClient());
-        await Login(first);
-        await Login(second);
+        await RememberDevice(first);
+        await RememberDevice(second);
+        Assert.Equal(HttpStatusCode.Unauthorized,
+            (await CreateClient().PostAsync("/api/auth/devices/forget", null)).StatusCode);
+
+        Assert.Equal(HttpStatusCode.NoContent,
+            (await signedIn.PostAsync("/api/auth/devices/forget", null)).StatusCode);
+
+        await AssertNeedsCode(first);
+        await AssertNeedsCode(second);
+    }
+
+    [Fact]
+    public async Task Code_works_once()
+    {
+        await SignUp();
+        var client = CreateClient(handleCookies: false);
+        client.DefaultRequestHeaders.Add("Cookie", PendingCookie(await Login(client)));
         var code = _emails.LastCode(Email);
 
-        Assert.Equal(HttpStatusCode.OK, (await Verify(first, code)).StatusCode);
-        Assert.Equal(HttpStatusCode.Unauthorized, (await Verify(second, code)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Verify(client, code)).StatusCode);
+        Assert.Equal(HttpStatusCode.Gone, (await Verify(client, code)).StatusCode);
     }
 
     [Fact]
     public async Task Five_wrong_tries_kill_the_code()
     {
-        await RegisterWithTwoFactor();
+        await SignUp();
         var client = CreateClient();
         await Login(client);
         var code = _emails.LastCode(Email);
@@ -181,35 +289,32 @@ public sealed class EmailAuthTests : IClassFixture<ApiFactory>, IAsyncLifetime
     [Fact]
     public async Task Expired_or_missing_pending_sign_in_returns_410()
     {
-        await RegisterWithTwoFactor();
-        var client = CreateClient();
+        var client = CreateClient(handleCookies: false);
         Assert.Equal(HttpStatusCode.Gone, (await Verify(client, "123456")).StatusCode);
         Assert.Equal(HttpStatusCode.Gone, (await Resend(client)).StatusCode);
 
         // Send the cookie by hand: the server must reject it even if the browser hasn't dropped it.
-        var login = await Login(client);
-        var cookie = login.Headers.GetValues("Set-Cookie").Single().Split(';')[0];
-        var replay = CreateClient(handleCookies: false);
-        replay.DefaultRequestHeaders.Add("Cookie", cookie);
-        Assert.Equal(HttpStatusCode.Unauthorized,
-            (await Verify(replay, WrongCode(_emails.LastCode(Email)))).StatusCode);
+        client.DefaultRequestHeaders.Add("Cookie", PendingCookie(await Register(client)));
+        var code = _emails.LastCode(Email);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Verify(client, WrongCode(code))).StatusCode);
 
         _time.Advance(TimeSpan.FromMinutes(11));
-        Assert.Equal(HttpStatusCode.Gone, (await Verify(replay, _emails.LastCode(Email))).StatusCode);
-        Assert.Equal(HttpStatusCode.Gone, (await Resend(replay)).StatusCode);
+        Assert.Equal(HttpStatusCode.Gone, (await Verify(client, code)).StatusCode);
+        Assert.Equal(HttpStatusCode.Gone, (await Resend(client)).StatusCode);
+        Assert.False(await WithDb(db => db.Users.AnyAsync(u => u.Email == Email)));
     }
 
     [Fact]
-    public async Task Resend_has_a_cooldown_and_replaces_the_code()
+    public async Task Resend_has_a_cooldown_replaces_the_code_and_restarts_the_10_minutes()
     {
-        await RegisterWithTwoFactor();
         var client = CreateClient();
-        await Login(client);
+        await Register(client);
         var oldCode = _emails.LastCode(Email);
 
         Assert.Equal(HttpStatusCode.TooManyRequests, (await Resend(client)).StatusCode);
-        _time.Advance(TimeSpan.FromSeconds(61));
+        _time.Advance(TimeSpan.FromMinutes(9));
         Assert.Equal(HttpStatusCode.NoContent, (await Resend(client)).StatusCode);
+        _time.Advance(TimeSpan.FromMinutes(9));
 
         var newCode = _emails.LastCode(Email);
         if (newCode != oldCode) // one in a million
@@ -220,67 +325,11 @@ public sealed class EmailAuthTests : IClassFixture<ApiFactory>, IAsyncLifetime
         Assert.Equal(HttpStatusCode.OK, (await Verify(client, newCode)).StatusCode);
     }
 
-    [Fact]
-    public async Task Enabling_code_expires_after_10_minutes()
-    {
-        var client = CreateClient();
-        await Register(client);
-        await client.PostAsync("/api/auth/2fa/email/start", null);
-        _time.Advance(TimeSpan.FromMinutes(11));
-
-        Assert.Equal(HttpStatusCode.Unauthorized, (await Confirm(client, _emails.LastCode(Email))).StatusCode);
-    }
-
-    [Fact]
-    public async Task Backup_code_works_once()
-    {
-        var (_, codes) = await RegisterWithTwoFactor();
-        Assert.Equal(10, codes.Distinct().Count());
-        Assert.All(codes, code => Assert.Matches("^[a-z0-9]{4}-[a-z0-9]{4}$", code));
-
-        var client = CreateClient();
-        await Login(client);
-        Assert.Equal(HttpStatusCode.OK, (await VerifyBackup(client, codes[3].ToUpperInvariant())).StatusCode);
-
-        await Login(client);
-        Assert.Equal(HttpStatusCode.Unauthorized, (await VerifyBackup(client, codes[3])).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await VerifyBackup(client, codes[4])).StatusCode);
-    }
-
-    [Fact]
-    public async Task Disabling_needs_the_password_and_clears_backup_codes()
-    {
-        var (client, _) = await RegisterWithTwoFactor();
-
-        Assert.Equal(HttpStatusCode.Unauthorized, (await Disable(client, "wrong password")).StatusCode);
-        Assert.True((await client.GetFromJsonAsync<UserResponse>("/api/auth/me"))!.TwoFactorEnabled);
-
-        Assert.Equal(HttpStatusCode.NoContent, (await Disable(client, Password)).StatusCode);
-        var user = (await client.GetFromJsonAsync<UserResponse>("/api/auth/me"))!;
-        Assert.False(user.TwoFactorEnabled);
-        Assert.Equal(0, await WithDb(db => db.BackupCodes.CountAsync(c => c.UserId == user.Id)));
-        Assert.Equal(user, await (await Login(CreateClient())).Content.ReadFromJsonAsync<UserResponse>());
-    }
-
-    [Fact]
-    public async Task Two_factor_settings_need_a_session_and_a_password()
-    {
-        var anonymous = CreateClient();
-        Assert.Equal(HttpStatusCode.Unauthorized,
-            (await anonymous.PostAsync("/api/auth/2fa/email/start", null)).StatusCode);
-        Assert.Equal(HttpStatusCode.Unauthorized, (await Confirm(anonymous, "123456")).StatusCode);
-        Assert.Equal(HttpStatusCode.Unauthorized, (await Disable(anonymous, Password)).StatusCode);
-
-        var googleOnly = CreateClient();
-        await GoogleLogin(googleOnly, verified: true);
-        Assert.Equal(HttpStatusCode.BadRequest,
-            (await googleOnly.PostAsync("/api/auth/2fa/email/start", null)).StatusCode);
-    }
-
     [Theory]
     [InlineData("register")]
     [InlineData("login")]
-    [InlineData("2fa/verify")]
+    [InlineData("code/verify")]
+    [InlineData("code/resend")]
     public async Task Sixth_request_in_a_minute_returns_429(string endpoint)
     {
         var client = CreateClient();
@@ -304,40 +353,42 @@ public sealed class EmailAuthTests : IClassFixture<ApiFactory>, IAsyncLifetime
     {
         var client = CreateClient();
         var bodies = new List<string> { await Body(await Register(client)) };
-        await client.PostAsync("/api/auth/2fa/email/start", null);
-        var confirm = await Confirm(client, _emails.LastCode(Email));
-        bodies.Add(await Body(confirm));
-        var codes = (await confirm.Content.ReadFromJsonAsync<BackupCodesResponse>())!.BackupCodes;
+        var signUp = await WithDb(db => db.PendingSignIns.AsNoTracking().SingleAsync(p => p.Email == Email));
+        bodies.Add(await Body(await Verify(client, _emails.LastCode(Email))));
         bodies.Add(await Body(await client.GetAsync("/api/auth/me")));
         bodies.Add(await Body(await Login(client)));
-        var code = _emails.LastCode(Email);
+        var login = await WithDb(db => db.PendingSignIns.AsNoTracking().SingleAsync(p => p.Email == Email));
+        var verify = await Verify(client, _emails.LastCode(Email), rememberDevice: true);
+        bodies.Add(await Body(verify));
 
         var user = await WithDb(db => db.Users.AsNoTracking().SingleAsync(u => u.Email == Email));
-        var emailCode = await WithDb(db => db.EmailCodes.AsNoTracking().SingleAsync(c => c.UserId == user.Id));
-        var backupHashes = await WithDb(db =>
-            db.BackupCodes.Where(c => c.UserId == user.Id).Select(c => c.CodeHash).ToListAsync());
-        bodies.Add(await Body(await Verify(client, code)));
-
-        Assert.Equal(10, backupHashes.Count);
-        Assert.All([user.PasswordHash!, emailCode.CodeHash, .. backupHashes],
+        Assert.All([signUp.PasswordHash!, signUp.CodeHash!, login.CodeHash!, user.PasswordHash!],
             hash => Assert.StartsWith("$argon2id$v=19$m=19456,t=2,p=1$", hash));
         Assert.True(await SecretHasher.VerifyAsync(Password, user.PasswordHash!));
         Assert.NotEqual(user.PasswordHash, await SecretHasher.HashAsync(Password)); // random salt
+
+        var token = verify.Headers.GetValues("Set-Cookie").Single(c => c.StartsWith("device="))["device=".Length..].Split(';')[0];
+        var tokenHash = await WithDb(db => db.RememberedDevices.Where(d => d.UserId == user.Id)
+            .Select(d => d.TokenHash).SingleAsync());
+        Assert.Equal(SHA256.HashData(Encoding.UTF8.GetBytes(token)), tokenHash);
+
         Assert.All(bodies, body =>
         {
             Assert.DoesNotContain("argon2", body, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain("hash", body, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain(token, body);
         });
-        Assert.DoesNotContain(codes, c => backupHashes.Any(h => h.Contains(c)));
     }
 
     [Fact]
-    public async Task Google_links_to_an_existing_account_only_with_a_verified_email()
+    public async Task Google_needs_no_code_but_a_verified_email()
     {
-        var user = await (await Register(CreateClient())).Content.ReadFromJsonAsync<UserResponse>();
+        Assert.Equal(HttpStatusCode.Forbidden, (await GoogleLogin(CreateClient(), verified: false)).StatusCode);
+        Assert.False(await WithDb(db => db.Users.AnyAsync(u => u.Email == Email)));
 
+        var user = await (await SignUp()).GetFromJsonAsync<UserResponse>("/api/auth/me");
         var unverified = CreateClient();
-        Assert.Equal(HttpStatusCode.Conflict, (await GoogleLogin(unverified, verified: false)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await GoogleLogin(unverified, verified: false)).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await unverified.GetAsync("/api/auth/me")).StatusCode);
 
         var linked = await GoogleLogin(CreateClient(), verified: true);
@@ -345,14 +396,22 @@ public sealed class EmailAuthTests : IClassFixture<ApiFactory>, IAsyncLifetime
     }
 
     [Fact]
-    public async Task Failed_email_returns_503_without_a_pending_sign_in()
+    public async Task A_failed_email_returns_503_and_can_be_retried_at_once()
     {
-        await RegisterWithTwoFactor();
         var client = CreateClient();
         _emails.Fail = true;
-        var login = await Login(client);
-        Assert.Equal(HttpStatusCode.ServiceUnavailable, login.StatusCode);
-        Assert.False(login.Headers.Contains("Set-Cookie"));
+        var register = await Register(client);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, register.StatusCode);
+        Assert.False(register.Headers.Contains("Set-Cookie"));
+
+        _emails.Fail = false;
+        await Register(client);
+        _time.Advance(TimeSpan.FromSeconds(61));
+        _emails.Fail = true;
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await Resend(client)).StatusCode);
+        _emails.Fail = false;
+        Assert.Equal(HttpStatusCode.NoContent, (await Resend(client)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Verify(client, _emails.LastCode(Email))).StatusCode);
     }
 
     private HttpClient CreateClient(bool handleCookies = true)
@@ -370,22 +429,44 @@ public sealed class EmailAuthTests : IClassFixture<ApiFactory>, IAsyncLifetime
             ClientIpFilter.Header, new IPAddress(Guid.NewGuid().ToByteArray()).ToString());
     }
 
-    private async Task<(HttpClient Client, string[] BackupCodes)> RegisterWithTwoFactor()
+    /// <summary>Creates the account and returns a signed-in client.</summary>
+    private async Task<HttpClient> SignUp(string? email = null)
     {
         var client = CreateClient();
-        (await Register(client)).EnsureSuccessStatusCode();
-        var start = await client.PostAsync("/api/auth/2fa/email/start", null);
-        Assert.Equal(HttpStatusCode.NoContent, start.StatusCode);
-        var code = _emails.LastCode(Email);
-
-        Assert.Equal(HttpStatusCode.Unauthorized, (await Confirm(client, WrongCode(code))).StatusCode);
-        var confirm = await Confirm(client, code);
-        Assert.Equal(HttpStatusCode.OK, confirm.StatusCode);
-        return (client, (await confirm.Content.ReadFromJsonAsync<BackupCodesResponse>())!.BackupCodes);
+        Assert.Equal(HttpStatusCode.OK, (await Register(client, email)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Verify(client, _emails.LastCode(email ?? Email))).StatusCode);
+        return client;
     }
 
-    private Task<HttpResponseMessage> Register(HttpClient client, string? email = null) =>
-        client.PostAsJsonAsync("/api/auth/register", new RegisterRequest("Olivia", email ?? Email, Password));
+    private async Task<HttpResponseMessage> RememberDevice(HttpClient client)
+    {
+        await AssertNeedsCode(client);
+        var verify = await Verify(client, _emails.LastCode(Email), rememberDevice: true);
+        Assert.Equal(HttpStatusCode.OK, verify.StatusCode);
+        return verify;
+    }
+
+    private async Task AssertNeedsCode(HttpClient client, string? email = null)
+    {
+        var login = await Login(client, email);
+        Assert.Equal(HttpStatusCode.OK, login.StatusCode);
+        Assert.True((await login.Content.ReadFromJsonAsync<CodeChallenge>())!.CodeRequired);
+    }
+
+    private static void AssertSecureCookie(HttpResponseMessage response, string name)
+    {
+        var cookie = response.Headers.GetValues("Set-Cookie").Single(c => c.StartsWith($"{name}=")).ToLowerInvariant();
+        Assert.Contains("httponly", cookie);
+        Assert.Contains("secure", cookie);
+        Assert.Contains("samesite=strict", cookie);
+    }
+
+    private static string PendingCookie(HttpResponseMessage response) =>
+        response.Headers.GetValues("Set-Cookie").Single(c => c.StartsWith("pending=")).Split(';')[0];
+
+    private Task<HttpResponseMessage> Register(
+        HttpClient client, string? email = null, string password = Password) =>
+        client.PostAsJsonAsync("/api/auth/register", new RegisterRequest("Olivia", email ?? Email, password));
 
     private Task<HttpResponseMessage> Login(HttpClient client, string? email = null, string password = Password) =>
         client.PostAsJsonAsync("/api/auth/login", new LoginRequest(email ?? Email, password));
@@ -397,20 +478,11 @@ public sealed class EmailAuthTests : IClassFixture<ApiFactory>, IAsyncLifetime
         return client.PostAsJsonAsync("/api/auth/google", new GoogleLoginRequest(subject));
     }
 
-    private static Task<HttpResponseMessage> Verify(HttpClient client, string code) =>
-        client.PostAsJsonAsync("/api/auth/2fa/verify", new { code });
-
-    private static Task<HttpResponseMessage> VerifyBackup(HttpClient client, string backupCode) =>
-        client.PostAsJsonAsync("/api/auth/2fa/verify", new { backupCode });
+    private static Task<HttpResponseMessage> Verify(HttpClient client, string code, bool rememberDevice = false) =>
+        client.PostAsJsonAsync("/api/auth/code/verify", new VerifyCodeRequest(code, rememberDevice));
 
     private static Task<HttpResponseMessage> Resend(HttpClient client) =>
-        client.PostAsync("/api/auth/2fa/resend", null);
-
-    private static Task<HttpResponseMessage> Confirm(HttpClient client, string code) =>
-        client.PostAsJsonAsync("/api/auth/2fa/email/confirm", new { code });
-
-    private static Task<HttpResponseMessage> Disable(HttpClient client, string password) =>
-        client.PostAsJsonAsync("/api/auth/2fa/disable", new { password });
+        client.PostAsync("/api/auth/code/resend", null);
 
     private static string WrongCode(string code) => code == "000000" ? "000001" : "000000";
 
@@ -442,8 +514,12 @@ public sealed class EmailAuthTests : IClassFixture<ApiFactory>, IAsyncLifetime
             return Task.CompletedTask;
         }
 
-        public string LastCode(string to) =>
-            Regex.Match(_sent.Last(email => email.To == to).Html, @">(\d{6})<").Groups[1].Value;
+        public int Count => _sent.Count;
+
+        public string Last(string to) => _sent.Last(email => email.To == to).Html;
+
+        /// <summary>Empty if the last email has no code.</summary>
+        public string LastCode(string to) => Regex.Match(Last(to), @">(\d{6})<").Groups[1].Value;
     }
 
     private sealed class FakeTime : TimeProvider

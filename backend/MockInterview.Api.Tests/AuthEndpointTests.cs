@@ -57,7 +57,7 @@ public class AuthEndpointTests(ApiFactory factory) : IClassFixture<ApiFactory>
             var me = await client.GetFromJsonAsync<UserResponse>("/api/auth/me");
             Assert.Equal(new UserResponse(
                 first.Id, $"{subject}@example.com", "Test User", null,
-                HasPassword: false, HasGoogle: true, TwoFactorEnabled: false), me);
+                HasPassword: false, HasGoogle: true), me);
 
             await client.PostAsJsonAsync("/api/auth/google", new GoogleLoginRequest(subject));
             var second = await users.SingleAsync();

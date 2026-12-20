@@ -5,8 +5,8 @@ using Konscious.Security.Cryptography;
 namespace MockInterview.Api.Auth;
 
 /// <summary>
-/// Hashes passwords, and also emailed and backup codes: those are short enough that a fast hash could be reversed
-/// by trying every code.
+/// Hashes passwords, and also emailed codes: those are short enough that a fast hash could be reversed by trying
+/// every code.
 /// </summary>
 public static class SecretHasher
 {

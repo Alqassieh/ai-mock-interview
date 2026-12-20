@@ -5,8 +5,8 @@ namespace MockInterview.Api.Data;
 public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(options)
 {
     public DbSet<User> Users => Set<User>();
-    public DbSet<EmailCode> EmailCodes => Set<EmailCode>();
-    public DbSet<BackupCode> BackupCodes => Set<BackupCode>();
+    public DbSet<PendingSignIn> PendingSignIns => Set<PendingSignIn>();
+    public DbSet<RememberedDevice> RememberedDevices => Set<RememberedDevice>();
     public DbSet<Resume> Resumes => Set<Resume>();
     public DbSet<Interview> Interviews => Set<Interview>();
     public DbSet<Question> Questions => Set<Question>();
@@ -17,14 +17,18 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         modelBuilder.Entity<User>().HasIndex(user => user.GoogleSubjectId).IsUnique();
         modelBuilder.Entity<User>().HasIndex(user => user.Email).IsUnique();
 
-        modelBuilder.Entity<EmailCode>(code =>
+        modelBuilder.Entity<PendingSignIn>(pending =>
         {
-            code.HasKey(c => new { c.UserId, c.Purpose });
-            code.HasOne<User>().WithMany().HasForeignKey(c => c.UserId);
-            code.Property(c => c.Purpose).HasConversion<string>();
+            pending.HasOne<User>().WithMany().HasForeignKey(p => p.UserId).OnDelete(DeleteBehavior.Cascade);
+            pending.HasIndex(p => p.ExpiresAt);
+            pending.Property(p => p.Purpose).HasConversion<string>();
         });
 
-        modelBuilder.Entity<BackupCode>().HasOne<User>().WithMany().HasForeignKey(code => code.UserId);
+        modelBuilder.Entity<RememberedDevice>(device =>
+        {
+            device.HasOne<User>().WithMany().HasForeignKey(d => d.UserId);
+            device.HasIndex(d => new { d.UserId, d.TokenHash }).IsUnique();
+        });
 
         modelBuilder.Entity<Resume>().HasOne<User>().WithMany().HasForeignKey(resume => resume.UserId);
         modelBuilder.Entity<Resume>().HasIndex(resume => new { resume.UserId, resume.UploadedAt });
