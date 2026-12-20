@@ -6,8 +6,11 @@ import { Alert, Icon, Logo, LogoMark, Spinner, type User } from './ui.tsx'
 
 type Mode = 'login' | 'register' | 'code'
 
-/** What POST /api/auth/login returns when the account has two-step verification on. */
-type TwoFactorChallenge = { twoFactorRequired: true; maskedEmail: string }
+/**
+ * Register and password login both answer with this instead of a user:
+ * the server has emailed a 6-digit code that finishes the step.
+ */
+type CodeChallenge = { codeRequired: true; purpose: 'verifyEmail' | 'login'; maskedEmail: string }
 
 const resendCooldown = 60
 
@@ -81,10 +84,11 @@ export default function LoginPage({
   const [error, setError] = useState<string | null>(initialError)
   const [notice, setNotice] = useState<string | null>(null)
 
-  // Second step
+  // Second step: the emailed code
+  const [purpose, setPurpose] = useState<CodeChallenge['purpose']>('login')
   const [maskedEmail, setMaskedEmail] = useState('')
   const [code, setCode] = useState('')
-  const [useBackup, setUseBackup] = useState(false)
+  const [rememberDevice, setRememberDevice] = useState(false)
   const [cooldown, setCooldown] = useState(0)
 
   useEffect(() => {
@@ -118,12 +122,13 @@ export default function LoginPage({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(isLogin ? { email, password } : { name, email, password }),
       })
-      const body: User | TwoFactorChallenge = await response.json()
-      if ('twoFactorRequired' in body && body.twoFactorRequired) {
+      const body: User | CodeChallenge = await response.json()
+      if ('codeRequired' in body && body.codeRequired) {
+        setPurpose(body.purpose)
         setMaskedEmail(body.maskedEmail)
         setPassword('')
+        setConfirm('')
         setCode('')
-        setUseBackup(false)
         setCooldown(resendCooldown)
         setMode('code')
         setBusy(false)
@@ -142,19 +147,19 @@ export default function LoginPage({
     setError(null)
     setNotice(null)
     try {
-      const response = await request('/api/auth/2fa/verify', {
+      const response = await request('/api/auth/code/verify', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(useBackup ? { backupCode: code.trim() } : { code: code.trim() }),
+        body: JSON.stringify({ code: code.trim(), rememberDevice: purpose === 'login' && rememberDevice }),
       })
       onSignedIn(await response.json())
     } catch (err) {
       if (err instanceof HttpError && err.status === 410) {
-        // The sign-in attempt expired: start over.
-        setMode('login')
-        setError('That sign-in expired. Please log in again.')
+        // The attempt expired: start over.
+        setMode(purpose === 'verifyEmail' ? 'register' : 'login')
+        setError(purpose === 'verifyEmail' ? 'That code expired. Please sign up again.' : 'That sign-in expired. Please log in again.')
       } else {
-        fail(err, useBackup ? 'That backup code isn’t valid.' : 'That code isn’t right, or it has expired.')
+        fail(err, 'That code isn’t right, or it has expired.')
       }
       setBusy(false)
     }
@@ -164,7 +169,7 @@ export default function LoginPage({
     setError(null)
     setNotice(null)
     try {
-      await request('/api/auth/2fa/resend', { method: 'POST' })
+      await request('/api/auth/code/resend', { method: 'POST' })
       setCooldown(resendCooldown)
       setNotice('We sent you a new code.')
     } catch (err) {
@@ -190,78 +195,70 @@ export default function LoginPage({
             <>
               <div className="flex flex-col items-center text-center">
                 <span className="mb-5 flex size-11 items-center justify-center rounded-xl bg-brand-soft text-brand">
-                  <Icon name={useBackup ? 'key' : 'mail'} className="size-5" />
+                  <Icon name="mail" className="size-5" />
                 </span>
                 <h1 className="text-[26px] font-bold tracking-[-0.03em]">
-                  {useBackup ? 'Use a backup code' : 'Check your email'}
+                  {purpose === 'verifyEmail' ? 'Verify your email' : 'Check your email'}
                 </h1>
                 <p className="mt-2 text-sm leading-relaxed text-muted">
-                  {useBackup ? (
-                    'Enter one of the backup codes you saved when you turned on two-step verification.'
-                  ) : (
-                    <>
-                      We sent a 6-digit code to <span className="font-semibold text-ink">{maskedEmail}</span>. It expires in 10 minutes.
-                    </>
-                  )}
+                  We sent a 6-digit code to <span className="font-semibold text-ink">{maskedEmail}</span>.{' '}
+                  {purpose === 'verifyEmail' ? 'Enter it to create your account.' : 'Enter it to finish logging in.'} It expires in 10 minutes.
                 </p>
               </div>
               <form onSubmit={verify} className="mt-7 flex flex-col gap-3.5">
                 <label className="flex flex-col gap-1.5 text-[13px] font-semibold">
-                  {useBackup ? 'Backup code' : 'Verification code'}
+                  Verification code
                   <input
                     required
                     autoFocus
-                    key={String(useBackup)}
-                    inputMode={useBackup ? 'text' : 'numeric'}
+                    inputMode="numeric"
                     autoComplete="one-time-code"
-                    pattern={useBackup ? undefined : '[0-9]{6}'}
-                    maxLength={useBackup ? 20 : 6}
-                    placeholder={useBackup ? 'xxxx-xxxx' : '123456'}
+                    pattern="[0-9]{6}"
+                    maxLength={6}
+                    placeholder="123456"
                     value={code}
-                    onChange={(e) => setCode(useBackup ? e.target.value : e.target.value.replace(/\D/g, ''))}
-                    className={`${field} ${useBackup ? '' : 'text-center text-xl font-semibold tracking-[0.4em]'}`}
+                    onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
+                    className={`${field} text-center text-xl font-semibold tracking-[0.4em]`}
                   />
                 </label>
+                {purpose === 'login' && (
+                  <label className="flex cursor-pointer items-center gap-2.5 text-sm text-subtle">
+                    <input
+                      type="checkbox"
+                      checked={rememberDevice}
+                      onChange={(e) => setRememberDevice(e.target.checked)}
+                      className="size-4 accent-brand"
+                    />
+                    Remember this device for 30 days
+                  </label>
+                )}
                 {error && <Alert>{error}</Alert>}
                 {notice && <p role="status" className="text-center text-[13px] text-good">{notice}</p>}
                 <button type="submit" disabled={busy} className={`${btn.primary} mt-1 w-full`}>
                   {busy && <Spinner className="size-4 border-white/40 border-t-white" />}
-                  Verify and log in
+                  {purpose === 'verifyEmail' ? 'Verify and create account' : 'Verify and log in'}
                 </button>
               </form>
               <div className="mt-6 flex flex-col items-center gap-3 text-sm">
-                {!useBackup && (
-                  <button
-                    type="button"
-                    onClick={resend}
-                    disabled={cooldown > 0}
-                    className="cursor-pointer font-semibold text-brand hover:text-brand-hover disabled:cursor-default disabled:text-muted"
-                  >
-                    {cooldown > 0 ? `Resend code in ${cooldown}s` : 'Resend code'}
-                  </button>
-                )}
                 <button
                   type="button"
-                  onClick={() => {
-                    setUseBackup((b) => !b)
-                    setCode('')
-                    setError(null)
-                  }}
-                  className="cursor-pointer text-muted hover:text-ink"
+                  onClick={resend}
+                  disabled={cooldown > 0}
+                  className="cursor-pointer font-semibold text-brand hover:text-brand-hover disabled:cursor-default disabled:text-muted"
                 >
-                  {useBackup ? 'Use the email code instead' : 'Can’t get the email? Use a backup code'}
+                  {cooldown > 0 ? `Resend code in ${cooldown}s` : 'Didn’t get it? Resend code'}
                 </button>
                 <button
                   type="button"
                   onClick={() => {
-                    setMode('login')
+                    setMode(purpose === 'verifyEmail' ? 'register' : 'login')
                     setError(null)
                     setNotice(null)
                   }}
                   className="inline-flex cursor-pointer items-center gap-1.5 text-muted hover:text-ink"
                 >
                   <Icon name="arrowLeft" className="size-4" />
-                  Back to log in
+                  {purpose === 'verifyEmail' ? 'Back to sign up' : 'Back to log in'}
                 </button>
               </div>
             </>

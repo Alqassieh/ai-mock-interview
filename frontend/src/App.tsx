@@ -144,7 +144,7 @@ export default function App() {
       )}
       {route.page === 'dashboard' && <Dashboard user={user} onSessionExpired={onSessionExpired} />}
       {route.page === 'resumes' && <ResumesPage onSessionExpired={onSessionExpired} />}
-      {route.page === 'settings' && <SettingsPage user={user} onUserChange={setUser} onSessionExpired={onSessionExpired} />}
+      {route.page === 'settings' && <SettingsPage user={user} onSessionExpired={onSessionExpired} />}
       {route.page === 'new' && (
         <NewInterview key={route.resumeId ?? ''} initialResumeId={route.resumeId} onSessionExpired={onSessionExpired} />
       )}

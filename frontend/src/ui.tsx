@@ -143,7 +143,6 @@ export type User = {
   /** Optional until the backend sends them. */
   hasPassword?: boolean
   hasGoogle?: boolean
-  twoFactorEnabled?: boolean
 }
 
 function initials(name: string) {
@@ -220,7 +219,7 @@ export function AccountMenu({ user, onSignOut }: { user: User; onSignOut: () => 
             className="flex w-full items-center gap-2.5 px-4 py-3 text-left text-sm text-subtle hover:bg-canvas hover:text-ink"
           >
             <Icon name="shield" className="size-4" />
-            Account and security
+            Account
           </a>
           <button
             type="button"
