@@ -379,7 +379,7 @@ export default function LoginPage({
       <footer className="flex flex-wrap justify-center gap-x-6 gap-y-1 px-6 pb-7 text-[13px] text-muted">
         <span>Resume analysis</span>
         <span aria-hidden="true">·</span>
-        <span>10 tailored questions</span>
+        <span>Adaptive follow-up questions</span>
         <span aria-hidden="true">·</span>
         <span>Instant feedback</span>
       </footer>

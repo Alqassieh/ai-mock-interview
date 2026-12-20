@@ -68,7 +68,8 @@ export default function AnalysisView({ interview, onStart }: Props) {
         <aside className="flex flex-col gap-5 self-start rounded-2xl bg-ink p-6 text-white lg:sticky lg:top-6">
           <h2 className="text-lg font-bold tracking-[-0.02em]">Ready when you are</h2>
           <ul className="flex flex-col gap-3 text-sm text-slate-300">
-            <li className="flex gap-3"><Icon name="briefcase" className="mt-0.5 size-4 shrink-0 text-white" />{questionCount} questions, one at a time</li>
+            <li className="flex gap-3"><Icon name="briefcase" className="mt-0.5 size-4 shrink-0 text-white" />Up to {questionCount} questions, one at a time</li>
+            <li className="flex gap-3"><Icon name="followUp" className="mt-0.5 size-4 shrink-0 text-white" />Like a real interviewer, the AI may follow up on your answers</li>
             <li className="flex gap-3"><Icon name="clock" className="mt-0.5 size-4 shrink-0 text-white" />{formatTime(secondsPerQuestion)} minutes each. Your answer is sent when time runs out.</li>
             <li className="flex gap-3"><Icon name="arrowRight" className="mt-0.5 size-4 shrink-0 text-white" />No skipping or going back. The clock keeps running if you leave.</li>
           </ul>

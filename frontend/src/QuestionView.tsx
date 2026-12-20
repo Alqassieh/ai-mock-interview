@@ -11,6 +11,7 @@ type Question = {
   questionCount: number
   text: string
   type: string
+  isFollowUp: boolean
   secondsPerQuestion: number
   secondsLeft: number
 }
@@ -190,13 +191,18 @@ export default function QuestionView({ interview, user, onStatus, onSessionExpir
         <form onSubmit={onSubmit} className="flex flex-col gap-7">
           <div className="flex items-start justify-between gap-8">
             <div className="flex min-w-0 flex-col gap-3.5">
-              <div className="flex items-center gap-2.5">
-                <span className="text-[13px] font-semibold text-muted">
-                  Question {question.order} of {question.questionCount}
-                </span>
-                <span className="rounded-full bg-brand-soft px-2.5 py-0.5 text-xs font-semibold text-brand capitalize">
-                  {question.type}
-                </span>
+              <div className="flex flex-wrap items-center gap-2.5">
+                <span className="text-[13px] font-semibold text-muted">Question {question.order}</span>
+                {question.isFollowUp ? (
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-brand-line bg-white px-2.5 py-0.5 text-xs font-semibold text-brand">
+                    <Icon name="followUp" className="size-3.5" />
+                    Follow-up on your last answer
+                  </span>
+                ) : (
+                  <span className="rounded-full bg-brand-soft px-2.5 py-0.5 text-xs font-semibold text-brand capitalize">
+                    {question.type}
+                  </span>
+                )}
               </div>
               <h1 className="text-[22px] leading-[1.4] font-bold tracking-[-0.02em] sm:text-2xl">{question.text}</h1>
             </div>
@@ -252,11 +258,11 @@ export default function QuestionView({ interview, user, onStatus, onSessionExpir
               {submitting ? (
                 <>
                   <Spinner className="size-4 border-white/40 border-t-white" />
-                  Submitting…
+                  Interviewer is thinking…
                 </>
               ) : (
                 <>
-                  {question.order === question.questionCount ? 'Submit and finish' : 'Submit and next'}
+                  Submit answer
                   <Icon name="arrowRight" className="size-4" />
                 </>
               )}

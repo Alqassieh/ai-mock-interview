@@ -104,7 +104,7 @@ export default function NewInterview({
 
   return (
     <>
-      <PageHeader title="New interview" subtitle="Pick a resume and the role you’re preparing for. We’ll tailor 10 questions to both." />
+      <PageHeader title="New interview" subtitle="Pick a resume and the role you’re preparing for. Your AI interviewer tailors the questions to both." />
 
       <form onSubmit={start} className="mt-12 flex max-w-[720px] flex-col gap-10">
         <Step n={1} title="Choose a resume" done={Boolean(resumeId)}>
@@ -161,7 +161,7 @@ export default function NewInterview({
 
         <Step n={3} title="Get your analysis" done={false}>
           <p className="mb-5 text-[15px] text-muted">
-            The AI reads your resume, compares it with the role and prepares 10 questions. You’ll see the analysis before the interview starts.
+            The AI reads your resume, compares it with the role and plans your interview. You’ll see the analysis before it starts.
           </p>
           {error && (
             <div className="mb-5">

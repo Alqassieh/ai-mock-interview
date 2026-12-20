@@ -18,6 +18,8 @@ type Results = {
     strengths: string[]
     missing: string[]
     keyAnswer: string
+    topicIndex: number
+    isFollowUp: boolean
   }[]
 }
 
@@ -98,12 +100,15 @@ export default function ResultsView({ interview, user, onError }: Props) {
                 disabled={!q}
                 onClick={() => go(n)}
                 aria-current={active ? 'page' : undefined}
-                aria-label={q ? `Question ${n}, score ${q.score} of 10` : `Question ${n}`}
-                className={`h-10 cursor-pointer rounded-[10px] border text-sm font-semibold transition-colors ${
+                aria-label={q ? `Question ${n}${q.isFollowUp ? ', follow-up' : ''}, score ${q.score} of 10` : `Question ${n}`}
+                className={`relative h-10 cursor-pointer rounded-[10px] border text-sm font-semibold transition-colors ${
                   active ? 'border-brand bg-brand text-white' : t ? `${t.line} ${t.bg} ${t.text}` : 'border-line bg-white text-slate-400'
                 }`}
               >
                 {n}
+                {q?.isFollowUp && (
+                  <Icon name="followUp" className="absolute top-0.5 right-0.5 size-2.5 opacity-70" />
+                )}
               </button>
             )
           })}
@@ -112,6 +117,9 @@ export default function ResultsView({ interview, user, onError }: Props) {
           <li className="flex items-center gap-2"><span className="size-2.5 rounded-[3px] border border-good-line bg-good-bg" />Strong (7–10)</li>
           <li className="flex items-center gap-2"><span className="size-2.5 rounded-[3px] border border-okay-line bg-okay-bg" />Okay (4–6)</li>
           <li className="flex items-center gap-2"><span className="size-2.5 rounded-[3px] border border-weak-line bg-weak-bg" />Weak (0–3)</li>
+          {results?.questions.some((q) => q.isFollowUp) && (
+            <li className="flex items-center gap-2"><Icon name="followUp" className="size-2.5" />Follow-up question</li>
+          )}
         </ul>
       </div>
       <a href="#/" className={`${btn.secondary} mt-auto h-10 w-full text-sm`}>
@@ -195,9 +203,16 @@ export default function ResultsView({ interview, user, onError }: Props) {
                 <span className="text-[13px] font-semibold text-muted">
                   Question {question.order} of {count}
                 </span>
-                <span className="rounded-full bg-brand-soft px-2.5 py-0.5 text-xs font-semibold text-brand capitalize">
-                  {question.type}
-                </span>
+                {question.isFollowUp ? (
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-brand-line bg-white px-2.5 py-0.5 text-xs font-semibold text-brand">
+                    <Icon name="followUp" className="size-3.5" />
+                    Follow-up to question {question.order - 1}
+                  </span>
+                ) : (
+                  <span className="rounded-full bg-brand-soft px-2.5 py-0.5 text-xs font-semibold text-brand capitalize">
+                    {question.type}
+                  </span>
+                )}
                 {question.timedOut && (
                   <span className="rounded-full bg-okay-bg px-2.5 py-0.5 text-xs font-semibold text-okay">Sent when time ran out</span>
                 )}
