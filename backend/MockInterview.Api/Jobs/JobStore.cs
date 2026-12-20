@@ -45,7 +45,10 @@ public class JobStore(AppDbContext db)
             job.PostedAt = posting.PostedAt;
             job.DescriptionText = description;
             job.Fingerprint = Fingerprint(posting.Title, description, posting.Location);
-            job.Salary = posting.Salary;
+            job.Salary = posting.Salary ?? SalaryRule.Find(description);
+            job.MinYears = ExperienceRule.FindMinYears(description);
+            job.Sponsorship = SponsorshipRule.Detect(description);
+            job.Skills = SkillCatalog.Find($"{posting.Title}\n{description}");
             job.LastSeenAt = now;
             jobs.Add(job);
         }
