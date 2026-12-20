@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using MockInterview.Api.Data;
 using MockInterview.Api.Jobs;
 
@@ -56,6 +57,21 @@ public class JobScanTests(ApiFactory factory) : JobTests(factory)
 
         Assert.False(await Scan(missing));
         Assert.False(await Scan(broken));
+    }
+
+    [Theory]
+    [InlineData(3, true, 4)]
+    [InlineData(4, false, 4)] // gives up
+    public async Task Tries_again_after_too_many_requests(int rejected, bool succeeds, int requests)
+    {
+        Services.GetRequiredService<JobScanner>().RetryDelay = TimeSpan.Zero;
+        var company = await AddCompany();
+        SetBoard(company, Posting("new", "Engineer"));
+        Boards.TooManyRequests = rejected;
+
+        Assert.Equal(succeeds, await Scan(company));
+
+        Assert.Equal(requests, Boards.Requests.Count);
     }
 
     [Fact]

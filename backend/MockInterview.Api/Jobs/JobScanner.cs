@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Net;
 using Microsoft.EntityFrameworkCore;
 using MockInterview.Api.Data;
 
@@ -11,6 +12,10 @@ public class JobScanner(IServiceScopeFactory scopes, ILogger<JobScanner> logger)
     public static readonly TimeSpan KeepUnseen = TimeSpan.FromDays(14);
 
     private const int MaxConcurrency = 8;
+    private const int MaxAttempts = 4;
+
+    /// <summary>How long to wait when a job board says there were too many requests; longer every time.</summary>
+    public TimeSpan RetryDelay { get; set; } = TimeSpan.FromSeconds(15);
 
     public async Task ScanAllAsync(CancellationToken cancellationToken)
     {
@@ -61,8 +66,8 @@ public class JobScanner(IServiceScopeFactory scopes, ILogger<JobScanner> logger)
         try
         {
             using var scope = scopes.CreateScope();
-            var postings = await scope.ServiceProvider.GetRequiredService<JobBoardClient>()
-                .GetBoardAsync(company.Ats, company.Slug, cancellationToken);
+            var postings = await GetBoardAsync(
+                scope.ServiceProvider.GetRequiredService<JobBoardClient>(), company, cancellationToken);
             var now = DateTime.UtcNow;
 
             // Saved jobs stay as long as they are on the board, even when they are too old to be added now.
@@ -80,6 +85,24 @@ public class JobScanner(IServiceScopeFactory scopes, ILogger<JobScanner> logger)
         {
             logger.LogWarning("Could not scan {Ats}/{Slug}: {Error}", company.Ats, company.Slug, e.Message);
             return false;
+        }
+    }
+
+    private async Task<JobPosting[]> GetBoardAsync(
+        JobBoardClient client, Company company, CancellationToken cancellationToken)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                return await client.GetBoardAsync(company.Ats, company.Slug, cancellationToken);
+            }
+            catch (HttpRequestException e)
+                when (e.StatusCode == HttpStatusCode.TooManyRequests && attempt < MaxAttempts)
+            {
+                // Waiting here also slows down the whole scan, because only a few companies are scanned at a time.
+                await Task.Delay(RetryDelay * attempt, cancellationToken);
+            }
         }
     }
 

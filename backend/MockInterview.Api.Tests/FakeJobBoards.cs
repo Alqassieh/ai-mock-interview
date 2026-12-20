@@ -8,6 +8,9 @@ public class FakeJobBoards : HttpMessageHandler
 {
     public ConcurrentDictionary<string, string> Pages { get; } = new();
 
+    /// <summary>How many of the next requests are answered with 429.</summary>
+    public int TooManyRequests { get; set; }
+
     public ConcurrentQueue<string> Requests { get; } = new();
 
     protected override Task<HttpResponseMessage> SendAsync(
@@ -15,6 +18,12 @@ public class FakeJobBoards : HttpMessageHandler
     {
         var url = request.RequestUri!.AbsoluteUri;
         Requests.Enqueue(url);
+        if (TooManyRequests > 0)
+        {
+            TooManyRequests--;
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.TooManyRequests));
+        }
+
         return Task.FromResult(Pages.TryGetValue(url, out var json)
             ? new HttpResponseMessage { Content = new StringContent(json) }
             : new HttpResponseMessage(HttpStatusCode.NotFound));
