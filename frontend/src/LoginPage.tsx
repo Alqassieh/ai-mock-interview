@@ -69,13 +69,15 @@ export default function LoginPage({
   onSignedIn,
   onGoogleToken,
   initialError,
+  initialMode = 'login',
 }: {
   googleEnabled: boolean
+  initialMode?: 'login' | 'register'
   onSignedIn: (user: User) => void
   onGoogleToken: (idToken: string | undefined) => Promise<void>
   initialError: string | null
 }) {
-  const [mode, setMode] = useState<Mode>('login')
+  const [mode, setMode] = useState<Mode>(initialMode)
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -187,7 +189,9 @@ export default function LoginPage({
   return (
     <div className="flex min-h-screen flex-col bg-canvas">
       <header className="px-6 py-6 sm:px-10">
-        <Logo />
+        <a href="#/" aria-label="AI Mock Interview, home" className="inline-block">
+          <Logo />
+        </a>
       </header>
       <main className="flex flex-1 items-center justify-center px-5 pt-6 pb-16">
         <div className="w-full max-w-[400px] rounded-2xl border border-line bg-white px-7 pt-9 pb-8 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_8px_24px_rgba(15,23,42,0.05)] sm:px-9">

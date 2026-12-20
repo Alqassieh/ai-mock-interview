@@ -4,9 +4,11 @@ import Dashboard from './Dashboard.tsx'
 import FindJobsPage from './FindJobsPage.tsx'
 import InterviewPage from './InterviewPage.tsx'
 import JobPage from './JobPage.tsx'
+import Landing from './Landing.tsx'
 import { AppShell } from './Layout.tsx'
 import LoginPage from './LoginPage.tsx'
 import NewInterview from './NewInterview.tsx'
+import NotFound from './NotFound.tsx'
 import ResumesPage from './ResumesPage.tsx'
 import SettingsPage from './SettingsPage.tsx'
 import { Alert, LogoMark, Spinner, type User } from './ui.tsx'
@@ -20,7 +22,8 @@ function subscribeToHash(onChange: () => void) {
 
 /*
  * Routes live in the URL hash so refresh and the back button work:
- *   #/                    dashboard
+ *   #/                    dashboard (signed in) or the landing page
+ *   #/login  #/signup     sign-in pages
  *   #/resumes             resumes
  *   #/jobs                find jobs
  *   #/jobs/{id}?resume=…  one job and how the resume fits it
@@ -34,6 +37,8 @@ type Route =
   | { page: 'jobs' }
   | { page: 'job'; id: string; resumeId?: string }
   | { page: 'settings' }
+  | { page: 'login'; mode: 'login' | 'register' }
+  | { page: 'notFound' }
   | { page: 'new'; resumeId?: string }
   | { page: 'interview'; id: string }
 
@@ -47,6 +52,9 @@ function parse(hash: string): Route {
   const job = hash.match(/^#\/jobs\/([\w-]+)(?:\?resume=([\w-]+))?$/)
   if (job) return { page: 'job', id: job[1], resumeId: job[2] }
   if (hash === '#/settings') return { page: 'settings' }
+  if (hash === '#/login') return { page: 'login', mode: 'login' }
+  if (hash === '#/signup') return { page: 'login', mode: 'register' }
+  if (hash !== '' && hash !== '#' && hash !== '#/') return { page: 'notFound' }
   return { page: 'dashboard' }
 }
 
@@ -76,6 +84,12 @@ export default function App() {
     return () => controller.abort()
   }, [])
 
+  function signedIn(signedInUser: User) {
+    setError(null)
+    if (route.page === 'login') window.location.hash = '#/'
+    setUser(signedInUser)
+  }
+
   async function signInWithGoogle(idToken: string | undefined) {
     setError(null)
     try {
@@ -85,7 +99,7 @@ export default function App() {
         body: JSON.stringify({ idToken }),
       })
       if (!response.ok) throw new Error(`HTTP ${response.status}`)
-      setUser(await response.json())
+      signedIn(await response.json())
     } catch (e) {
       setError(`Google sign-in failed (${(e as Error).message})`)
     }
@@ -120,13 +134,16 @@ export default function App() {
   }
 
   if (user === null) {
+    // Visitors see the landing page; the sign-in pages have their own addresses.
+    if (route.page !== 'login' && !error) return <Landing />
     const page = (
       <LoginPage
-        key={error ?? ''}
+        key={`${error ?? ''}-${route.page === 'login' ? route.mode : ''}`}
         googleEnabled={Boolean(clientId)}
-        onSignedIn={setUser}
+        onSignedIn={signedIn}
         onGoogleToken={signInWithGoogle}
         initialError={error}
+        initialMode={route.page === 'login' ? route.mode : 'login'}
       />
     )
     return clientId ? <GoogleOAuthProvider clientId={clientId}>{page}</GoogleOAuthProvider> : page
@@ -145,13 +162,14 @@ export default function App() {
   }
 
   return (
-    <AppShell user={user} section={route.page === 'resumes' ? 'resumes' : route.page === 'dashboard' ? 'dashboard' : route.page === 'jobs' || route.page === 'job' ? 'jobs' : null} onSignOut={signOut}>
+    <AppShell user={user} section={route.page === 'resumes' ? 'resumes' : route.page === 'dashboard' || route.page === 'login' ? 'dashboard' : route.page === 'jobs' || route.page === 'job' ? 'jobs' : null} onSignOut={signOut}>
       {error && (
         <div className="mb-8">
           <Alert>{error}</Alert>
         </div>
       )}
-      {route.page === 'dashboard' && <Dashboard user={user} onSessionExpired={onSessionExpired} />}
+      {route.page === 'notFound' && <NotFound />}
+      {(route.page === 'dashboard' || route.page === 'login') && <Dashboard user={user} onSessionExpired={onSessionExpired} />}
       {route.page === 'resumes' && <ResumesPage onSessionExpired={onSessionExpired} />}
       {route.page === 'jobs' && <FindJobsPage onSessionExpired={onSessionExpired} />}
       {route.page === 'job' && (
