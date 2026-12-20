@@ -13,7 +13,7 @@ public class JobMatcherTests
         var match = Match(Job("Backend Engineer", ["C#", "SQL", "React"], minYears: 3), "Backend Developer");
 
         Assert.Equal(100, match.FitScore);
-        Assert.Equal(["Matches 3 of 3 skills", "Asks 3+ years", "No sponsorship blocker"], match.Reasons);
+        Assert.Equal(["Title matches your search", "Matches 3 of 3 skills", "Asks 3+ years", "No sponsorship blocker"], match.Reasons);
     }
 
     [Fact]
@@ -23,7 +23,8 @@ public class JobMatcherTests
             Job("Nurse", ["Java", "AWS", "Docker"], minYears: 10, Sponsorship.Blocked), Profile, "Backend Developer", true);
 
         Assert.Equal(0, match.FitScore);
-        Assert.Equal(["Matches 0 of 3 skills", "Asks 10+ years, your resume shows about 2", "No visa sponsorship"],
+        Assert.Equal(["Title doesn't match your search", "Matches 0 of 3 skills",
+                "Asks 10+ years, your resume shows about 2", "No visa sponsorship"],
             match.Reasons);
     }
 
@@ -34,8 +35,22 @@ public class JobMatcherTests
 
         Assert.Equal(["C#", "SQL"], match.MatchedSkills);
         Assert.Equal(["Docker", "AWS"], match.MissingSkills);
-        Assert.Equal(["Matches 2 of 4 skills", "No sponsorship blocker"], match.Reasons);
+        Assert.Equal(["Title partly matches your search", "Matches 2 of 4 skills", "No sponsorship blocker"], match.Reasons);
     }
+
+    [Theory]
+    [InlineData("Backend Developer", "Title matches your search")]
+    [InlineData("Senior Back-End Engineer, Payments", "Title matches your search")]
+    [InlineData("Sales Engineer", "Title partly matches your search")]
+    [InlineData("Nurse", "Title doesn't match your search")]
+    public void Says_how_well_the_title_matches(string title, string reason) =>
+        Assert.Equal(reason, Match(Job(title, ["C#"])).Reasons[0]);
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(" ")]
+    public void Says_nothing_about_the_title_without_a_search(string? searched) =>
+        Assert.DoesNotContain(Match(Job("Nurse", ["C#"]), searched).Reasons, reason => reason.StartsWith("Title"));
 
     [Fact]
     public void Each_part_changes_the_score()

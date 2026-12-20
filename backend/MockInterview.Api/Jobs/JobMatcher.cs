@@ -43,14 +43,15 @@ public static partial class JobMatcher
             + ExperiencePoints * ScoreExperience(job.MinYears, years)
             + SponsorshipPoints * ScoreSponsorship(job.Sponsorship, needsSponsorship);
         var searched = Tokenize(searchedTitle ?? "");
-        score = searched.Count > 0
-            ? score + TitlePoints * ScoreTitle(searched, Tokenize(job.Title))
+        double? titleScore = searched.Count > 0 ? ScoreTitle(searched, Tokenize(job.Title)) : null;
+        score = titleScore is not null
+            ? score + TitlePoints * titleScore.Value
             : score * 100 / (100 - TitlePoints);
 
         return new JobMatch(
             job.Id, job.Company, job.CompanyDomain, job.Title, job.Location, job.IsRemote, job.PostedAt, job.Url,
             job.MinYears, job.Salary, job.Sponsorship.ToApiName(), job.Skills, (int)Math.Round(score),
-            matched, [.. job.Skills.Except(known)], [.. GetReasons(job, matched.Length, years)]);
+            matched, [.. job.Skills.Except(known)], [.. GetReasons(job, titleScore, matched.Length, years)]);
     }
 
     public static bool IsLevel(string title, int? minYears, JobLevel level)
@@ -102,8 +103,18 @@ public static partial class JobMatcher
         return title.Count == 0 ? 0 : 0.8 * shared / searched.Count + 0.2 * shared / title.Count;
     }
 
-    private static IEnumerable<string> GetReasons(JobFacts job, int matched, int years)
+    private static IEnumerable<string> GetReasons(JobFacts job, double? titleScore, int matched, int years)
     {
+        if (titleScore is not null)
+        {
+            yield return titleScore switch
+            {
+                >= 0.8 => "Title matches your search",
+                >= 0.3 => "Title partly matches your search",
+                _ => "Title doesn't match your search",
+            };
+        }
+
         yield return job.Skills.Length == 0
             ? "Lists no specific tech skills"
             : $"Matches {matched} of {job.Skills.Length} skill{(job.Skills.Length == 1 ? "" : "s")}";
