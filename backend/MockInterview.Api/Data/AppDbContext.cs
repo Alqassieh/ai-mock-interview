@@ -11,6 +11,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<Interview> Interviews => Set<Interview>();
     public DbSet<Question> Questions => Set<Question>();
     public DbSet<Answer> Answers => Set<Answer>();
+    public DbSet<Company> Companies => Set<Company>();
+    public DbSet<Job> Jobs => Set<Job>();
+    public DbSet<JobScan> JobScans => Set<JobScan>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -51,5 +54,25 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
                 .OnDelete(DeleteBehavior.Cascade);
             question.Property(q => q.Type).HasConversion<string>();
         });
+
+        modelBuilder.Entity<Company>(company =>
+        {
+            company.HasIndex(c => new { c.Ats, c.Slug }).IsUnique();
+            company.Property(c => c.Ats)
+                .HasConversion(ats => ats.ToApiName(), name => Enum.Parse<Ats>(name, ignoreCase: true));
+        });
+
+        modelBuilder.Entity<Job>(job =>
+        {
+            job.HasIndex(j => new { j.Ats, j.ExternalId }).IsUnique();
+            job.HasIndex(j => j.PostedAt);
+            job.HasIndex(j => j.LastSeenAt);
+            job.Property(j => j.Ats)
+                .HasConversion(ats => ats.ToApiName(), name => Enum.Parse<Ats>(name, ignoreCase: true));
+            job.Property(j => j.Sponsorship).HasConversion(
+                sponsorship => sponsorship.ToApiName(), name => Enum.Parse<Sponsorship>(name, ignoreCase: true));
+        });
+
+        modelBuilder.Entity<JobScan>().HasIndex(scan => scan.FinishedAt);
     }
 }

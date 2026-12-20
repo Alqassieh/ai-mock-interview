@@ -4,6 +4,7 @@ using MockInterview.Api.Auth;
 using MockInterview.Api.Data;
 using MockInterview.Api.Email;
 using MockInterview.Api.Interviews;
+using MockInterview.Api.Jobs;
 using MockInterview.Api.Llm;
 using MockInterview.Api.Resumes;
 
@@ -60,6 +61,8 @@ builder.Services.AddSingleton<EvaluationQueue>();
 builder.Services.AddHostedService<EvaluationWorker>();
 builder.Services.AddHostedService<EvaluationRecovery>();
 
+builder.Services.AddJobs();
+
 // Only set in appsettings.Development.json; with no origin configured, no cross-origin access is allowed.
 var allowedOrigin = builder.Configuration["Cors:AllowedOrigin"];
 builder.Services.AddCors(options => options.AddDefaultPolicy(policy =>
@@ -88,6 +91,7 @@ app.MapCodeEndpoints();
 app.MapResumeEndpoints();
 app.MapInterviewEndpoints();
 app.MapInterviewSessionEndpoints();
+app.MapJobEndpoints();
 
 app.Run();
 

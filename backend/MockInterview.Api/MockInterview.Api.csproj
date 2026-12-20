@@ -22,6 +22,7 @@
 
   <ItemGroup>
     <Content Include="Prompts\*.txt" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="Data\Seed\*.csv" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

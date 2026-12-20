@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using MockInterview.Api.Auth;
 using MockInterview.Api.Data;
+using MockInterview.Api.Jobs;
 using MockInterview.Api.Llm;
 using MockInterview.Api.Resumes;
 
@@ -31,14 +32,19 @@ public abstract class SignedInTests : IClassFixture<ApiFactory>, IAsyncLifetime
         {
             services.AddSingleton<IGoogleTokenVerifier, FakeGoogleTokenVerifier>();
             services.AddSingleton<ILlmClient>(Llm);
+            services.AddHttpClient<JobBoardClient>().ConfigurePrimaryHttpMessageHandler(() => Boards);
         }));
     }
 
     protected FakeLlmClient Llm { get; } = new();
 
+    protected FakeJobBoards Boards { get; } = new();
+
+    protected IServiceProvider Services => _app.Services;
+
     public Task InitializeAsync() => Task.CompletedTask;
 
-    public async Task DisposeAsync()
+    public virtual async Task DisposeAsync()
     {
         await WithDb(db => db.Users
             .Where(user => user.GoogleSubjectId!.StartsWith(_subjectPrefix)).ExecuteDeleteAsync());
