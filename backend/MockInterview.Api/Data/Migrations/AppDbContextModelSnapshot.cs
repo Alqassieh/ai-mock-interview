@@ -217,6 +217,26 @@ namespace MockInterview.Api.Data.Migrations
                     b.ToTable("Jobs");
                 });
 
+            modelBuilder.Entity("MockInterview.Api.Data.JobFitReport", b =>
+                {
+                    b.Property<Guid>("ResumeId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("JobFingerprint")
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ReportJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.HasKey("ResumeId", "JobFingerprint");
+
+                    b.ToTable("JobFitReports");
+                });
+
             modelBuilder.Entity("MockInterview.Api.Data.JobScan", b =>
                 {
                     b.Property<Guid>("Id")
@@ -475,6 +495,15 @@ namespace MockInterview.Api.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("Company");
+                });
+
+            modelBuilder.Entity("MockInterview.Api.Data.JobFitReport", b =>
+                {
+                    b.HasOne("MockInterview.Api.Data.Resume", null)
+                        .WithMany()
+                        .HasForeignKey("ResumeId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("MockInterview.Api.Data.PendingSignIn", b =>

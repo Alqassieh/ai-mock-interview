@@ -1,0 +1,21 @@
+{
+  "type": "object",
+  "properties": {
+    "summary": { "type": "string" },
+    "strengths": { "type": "array", "maxItems": 5, "items": { "type": "string" } },
+    "gaps": { "type": "array", "maxItems": 5, "items": { "type": "string" } },
+    "experience": {
+      "type": "object",
+      "properties": {
+        "asked": { "type": "string" },
+        "yours": { "type": "string" },
+        "verdict": { "type": "string" }
+      },
+      "required": ["asked", "yours", "verdict"],
+      "additionalProperties": false
+    },
+    "resumeTips": { "type": "array", "maxItems": 5, "items": { "type": "string" } }
+  },
+  "required": ["summary", "strengths", "gaps", "experience", "resumeTips"],
+  "additionalProperties": false
+}

@@ -2,6 +2,7 @@ using System.Security.Claims;
 using Microsoft.EntityFrameworkCore;
 using MockInterview.Api.Auth;
 using MockInterview.Api.Data;
+using MockInterview.Api.Llm;
 using MockInterview.Api.Resumes;
 
 namespace MockInterview.Api.Jobs;
@@ -32,6 +33,7 @@ public static class JobEndpoints
             .RemoveAllLoggers(); // a scan makes more than a thousand requests
         services.AddScoped<CompanySeeder>();
         services.AddScoped<JobStore>();
+        services.AddScoped<FitReporter>();
         services.AddSingleton<JobScanner>();
         services.AddSingleton<JobScanTrigger>();
         services.AddHostedService<JobScanService>();
@@ -42,6 +44,7 @@ public static class JobEndpoints
         var jobs = app.MapGroup("/api/jobs").RequireAuthorization();
         jobs.MapGet("/matches", GetMatches).RequireRateLimiting(JobRateLimits.Matches);
         jobs.MapGet("/{id:guid}", Get);
+        jobs.MapPost("/{id:guid}/fit", GetFitReport).RequireRateLimiting(JobRateLimits.Fit);
         jobs.MapGet("/scan-status", GetScanStatus);
         if (app.Environment.IsDevelopment())
         {
@@ -100,6 +103,39 @@ public static class JobEndpoints
 
         var detail = await FindDetailAsync(db, id, profile, title, needsSponsorship, cancellationToken);
         return detail is null ? JobNotFound() : Results.Ok(detail);
+    }
+
+    // Doesn't stop when the client disconnects: the AI call is already paid for, so the result is saved anyway.
+    private static async Task<IResult> GetFitReport(
+        Guid id, Guid resumeId, ClaimsPrincipal principal, AppDbContext db, FitReporter reporter)
+    {
+        var userId = principal.GetUserId();
+        var resume = await db.Resumes.AsNoTracking()
+            .SingleOrDefaultAsync(resume => resume.Id == resumeId && resume.UserId == userId);
+        if (resume is null)
+        {
+            return ResumeNotFound();
+        }
+
+        var job = await db.Jobs.AsNoTracking().Include(job => job.Company).SingleOrDefaultAsync(job => job.Id == id);
+        if (job is null)
+        {
+            return JobNotFound();
+        }
+
+        try
+        {
+            return Results.Ok(await reporter.GetAsync(resume, job));
+        }
+        catch (LlmUnavailableException e)
+        {
+            return ApiResults.Error(e.Message, StatusCodes.Status503ServiceUnavailable);
+        }
+        catch (InvalidLlmOutputException)
+        {
+            return ApiResults.Error(
+                "The AI returned an unusable result twice. Please try again.", StatusCodes.Status502BadGateway);
+        }
     }
 
     private static async Task<JobDetail?> FindDetailAsync(

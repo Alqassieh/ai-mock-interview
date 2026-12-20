@@ -8,6 +8,7 @@ public class JobRuleTests
     [Theory]
     [InlineData("Due to federal contracts, you must be a U.S. citizen. No exceptions.")]
     [InlineData("Applicants must be a US Citizen or permanent resident")]
+    [InlineData("To conform to export regulations, applicant must be a (i) U.S. citizen or national, (ii) ...")]
     [InlineData("U.S. citizenship is required for this role.")]
     [InlineData("This position is limited to U.S. persons under ITAR.")]
     [InlineData("We are unable to sponsor or take over sponsorship of an employment visa at this time.")]

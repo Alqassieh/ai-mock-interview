@@ -55,7 +55,7 @@ public static partial class SponsorshipRule
     // "We can't sponsor visas for every role" means that they do for some, hence the lookaheads.
     [GeneratedRegex(
         // Citizens only
-        $@"\bmust (?:be|hold|have|possess)(?: an?)?(?: sole| current| active)? {Us} (?:citizen|national|person)"
+        $@"\bmust (?:be|hold|have|possess)(?: an?)?(?: sole| current| active| \([i1a]\))? {Us} (?:citizen|national|person)"
         + $@"|\b{Us} citizens? only\b"
         + $@"|(?<!\b(?:no|not|without) (?:\w+ )?){Us} citizenship (?:status )?(?:is )?(?:a )?(?:required|requirement|mandatory)"
         + $@"|(?<!\bnot )\brequires?d?:? (?:an? )?{Us} citizenship"

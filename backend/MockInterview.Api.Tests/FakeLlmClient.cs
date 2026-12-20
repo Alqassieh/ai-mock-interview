@@ -22,6 +22,17 @@ public class FakeLlmClient : ILlmClient
 
     public Func<string> Summary { get; set; } = () => SummaryJson();
 
+    public Func<string> Fit { get; set; } = () => FitJson();
+
+    public static string FitJson(string summary = "You fit this job well.", int gaps = 1) => JsonSerializer.Serialize(new
+    {
+        summary,
+        strengths = new[] { "C#" },
+        gaps = Enumerable.Repeat("Kubernetes", gaps),
+        experience = new { asked = "3+ years", yours = "About 2 years", verdict = "Slightly below" },
+        resumeTips = new[] { "Put the billing migration first." },
+    });
+
     public static string ValidAnalysis { get; } = JsonSerializer.Serialize(new
     {
         skills = new[] { "C#", "TypeScript" },
@@ -85,6 +96,7 @@ public class FakeLlmClient : ILlmClient
             "interviewer" => Interviewer(),
             "answer-evaluator" => Evaluation(request),
             "interview-summary" => Summary(),
+            "job-fit" => Fit(),
             _ => throw new ArgumentException($"Unknown prompt {request.PromptName}"),
         });
     }

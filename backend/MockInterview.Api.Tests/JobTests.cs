@@ -52,6 +52,14 @@ public abstract class JobTests(ApiFactory factory) : SignedInTests(factory)
     protected Task<bool> Scan(Company company) =>
         Services.GetRequiredService<JobScanner>().TryScanAsync(company, default);
 
+    /// <summary>Puts a single job on the company's board, or updates it, and returns its ID.</summary>
+    protected async Task<Guid> AddJob(Company company, string description, string title = "Backend Engineer")
+    {
+        SetBoard(company, Posting("job", title, description: description));
+        Assert.True(await Scan(company));
+        return Assert.Single(await GetJobs(company)).Id;
+    }
+
     protected Task<List<Job>> GetJobs(Company company) =>
         WithDb(db => db.Jobs.AsNoTracking().Where(job => job.CompanyId == company.Id)
             .OrderBy(job => job.ExternalId).ToListAsync());

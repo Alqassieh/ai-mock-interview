@@ -14,6 +14,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<Answer> Answers => Set<Answer>();
     public DbSet<Company> Companies => Set<Company>();
     public DbSet<Job> Jobs => Set<Job>();
+    public DbSet<JobFitReport> JobFitReports => Set<JobFitReport>();
     public DbSet<JobScan> JobScans => Set<JobScan>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -78,6 +79,13 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
                 .HasConversion(ats => ats.ToApiName(), name => Enum.Parse<Ats>(name, ignoreCase: true));
             job.Property(j => j.Sponsorship).HasConversion(
                 sponsorship => sponsorship.ToApiName(), name => Enum.Parse<Sponsorship>(name, ignoreCase: true));
+        });
+
+        modelBuilder.Entity<JobFitReport>(report =>
+        {
+            report.HasKey(r => new { r.ResumeId, r.JobFingerprint });
+            report.HasOne<Resume>().WithMany().HasForeignKey(r => r.ResumeId);
+            report.Property(r => r.ReportJson).HasColumnType("jsonb");
         });
 
         modelBuilder.Entity<JobScan>().HasIndex(scan => scan.FinishedAt);
