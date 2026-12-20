@@ -23,3 +23,10 @@ export const toneClasses: Record<Tone, { text: string; bg: string; line: string;
   weak: { text: 'text-weak', bg: 'bg-weak-bg', line: 'border-weak-line', stroke: '#EF4444' },
 }
 
+
+/* ---------- Forms ---------- */
+
+export const minPasswordLength = 8
+
+export const field =
+  'h-11 w-full rounded-[10px] border border-slate-300 bg-white px-3.5 text-[15px] text-ink placeholder:text-slate-400 focus:border-brand focus:ring-3 focus:ring-brand/15 focus:outline-none'

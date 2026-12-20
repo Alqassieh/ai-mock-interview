@@ -135,7 +135,16 @@ export function Ring({
 
 /* ---------- Avatar + account menu ---------- */
 
-export type User = { id: string; email: string; name: string; pictureUrl: string | null }
+export type User = {
+  id: string
+  email: string
+  name: string
+  pictureUrl: string | null
+  /** Optional until the backend sends them. */
+  hasPassword?: boolean
+  hasGoogle?: boolean
+  twoFactorEnabled?: boolean
+}
 
 function initials(name: string) {
   const parts = name.trim().split(/\s+/)
@@ -205,6 +214,14 @@ export function AccountMenu({ user, onSignOut }: { user: User; onSignOut: () => 
               <p className="truncate text-[13px] text-muted">{user.email}</p>
             </div>
           </div>
+          <a
+            href="#/settings"
+            onClick={() => setOpen(false)}
+            className="flex w-full items-center gap-2.5 px-4 py-3 text-left text-sm text-subtle hover:bg-canvas hover:text-ink"
+          >
+            <Icon name="shield" className="size-4" />
+            Account and security
+          </a>
           <button
             type="button"
             onClick={onSignOut}
@@ -238,6 +255,10 @@ const paths = {
   sparkles: <path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8zM19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z" />,
   clock: <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>,
   x: <path d="M18 6 6 18M6 6l12 12" />,
+  shield: <><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z" /><path d="m9 12 2 2 4-4" /></>,
+  mail: <><rect x="3" y="5" width="18" height="14" rx="2" /><path d="m3 7 9 6 9-6" /></>,
+  key: <><circle cx="8" cy="15" r="4" /><path d="m10.8 12.2 7.7-7.7M16 7l2 2M14 9l2 2" /></>,
+  copy: <><rect x="9" y="9" width="12" height="12" rx="2" /><path d="M5 15V5a2 2 0 0 1 2-2h10" /></>,
   eye: <><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></>,
   eyeOff: <path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4.1M6.6 6.6C3.8 8.4 2 12 2 12s3.5 7 10 7a9.7 9.7 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2" />,
 }

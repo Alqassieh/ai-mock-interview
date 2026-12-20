@@ -6,6 +6,7 @@ import { AppShell } from './Layout.tsx'
 import LoginPage from './LoginPage.tsx'
 import NewInterview from './NewInterview.tsx'
 import ResumesPage from './ResumesPage.tsx'
+import SettingsPage from './SettingsPage.tsx'
 import { Alert, LogoMark, Spinner, type User } from './ui.tsx'
 
 const clientId: string | undefined = import.meta.env.VITE_GOOGLE_CLIENT_ID
@@ -19,12 +20,14 @@ function subscribeToHash(onChange: () => void) {
  * Routes live in the URL hash so refresh and the back button work:
  *   #/                    dashboard
  *   #/resumes             resumes
+ *   #/settings            account and security
  *   #/new  #/new/{id}     start an interview (optionally with a resume picked)
  *   #/interviews/{id}     analysis → interview → results
  */
 type Route =
   | { page: 'dashboard' }
   | { page: 'resumes' }
+  | { page: 'settings' }
   | { page: 'new'; resumeId?: string }
   | { page: 'interview'; id: string }
 
@@ -34,6 +37,7 @@ function parse(hash: string): Route {
   const start = hash.match(/^#\/new(?:\/([\w-]+))?$/)
   if (start) return { page: 'new', resumeId: start[1] }
   if (hash === '#/resumes') return { page: 'resumes' }
+  if (hash === '#/settings') return { page: 'settings' }
   return { page: 'dashboard' }
 }
 
@@ -140,6 +144,7 @@ export default function App() {
       )}
       {route.page === 'dashboard' && <Dashboard user={user} onSessionExpired={onSessionExpired} />}
       {route.page === 'resumes' && <ResumesPage onSessionExpired={onSessionExpired} />}
+      {route.page === 'settings' && <SettingsPage user={user} onUserChange={setUser} onSessionExpired={onSessionExpired} />}
       {route.page === 'new' && (
         <NewInterview key={route.resumeId ?? ''} initialResumeId={route.resumeId} onSessionExpired={onSessionExpired} />
       )}
